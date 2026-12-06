@@ -227,6 +227,9 @@ the compiler walks migrations when they upgrade.
   `TestREADMEListsLookupVerbs` requires every exported `Find*`/`Get*`/`Ensure*` method in
   README.md.
 
+- `buildflow` (via `nix develop -c buildflow` here; `--dry-run --verbose` first) is the
+  canonical gate; never overlap two full BuildFlow runs (SQLITE_BUSY on every checkpoint).
+
 ## Docs
 
 Feature inventory: `FEATURES.md` · Open work: `TODO_LIST.md` · Long-term
