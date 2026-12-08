@@ -57,7 +57,7 @@
             inherit version;
             pname = "go-paperless";
             src = self;
-            vendorHash = "sha256-tDL90e2QHXmk9zjDcLVfwA2n4l20K4/FvBL1K5zaFrA=";
+            vendorHash = "sha256-8bGtZSj+2KJevP1vNQ7C1s/YotaS4WHoG81aTinKgOs=";
             env = {
               CGO_ENABLED = "0";
               GOEXPERIMENT = goExperiment;
