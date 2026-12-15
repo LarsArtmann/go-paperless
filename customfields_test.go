@@ -62,7 +62,8 @@ func TestListCustomFieldsPaginatesAndMaps(t *testing.T) {
 		t.Fatalf("fields[0] = %+v, want the mapped first-page entry", fields[0])
 	}
 
-	if fields[100].ID.Get() != 8 || fields[100].Name != "Amount" || fields[100].DataType != "monetary" {
+	if fields[100].ID.Get() != 8 || fields[100].Name != "Amount" ||
+		fields[100].DataType != "monetary" {
 		t.Fatalf("fields[100] = %+v, want the mapped second-page entry", fields[100])
 	}
 
