@@ -24,17 +24,18 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       GOEXPERIMENT: jsonv2
-      # setup-go's manifest lagged the go1.27.5 patch release (2026-12-15),
-      # so the scan ran on a toolchain with stdlib CVEs that patch fixes.
-      # The go command downloads the pinned toolchain itself, whatever
-      # setup-go installed.
-      GOTOOLCHAIN: go1.27.5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      # setup-go pins GOTOOLCHAIN=local and its manifest lagged the
+      # go1.27.5 patch release (2026-12-15), so the scan ran on a toolchain
+      # with stdlib CVEs that patch fixes. A step-level pin wins: the go
+      # command downloads go1.27.5 itself, whatever setup-go installed.
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+        env:
+          GOTOOLCHAIN: go1.27.5
 
   gosec:
     name: gosec
