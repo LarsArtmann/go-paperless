@@ -55,7 +55,7 @@ func goldenBodyServer(t *testing.T, method, pathSuffix, respond string) (*Client
 // breaks these tests before it can break a consumer's archive.
 const (
 	goldenNamedCreateBody        = `{"id":null,"name":"provenance","matching_algorithm":0}`
-	goldenUploadCustomFieldsPart = `[{"field":7,"value":"msg-1"}]`
+	goldenUploadCustomFieldsPart = `{"7":"msg-1"}`
 	goldenFKClearingPatchBody    = `{"correspondent":null,"document_type":null}`
 	goldenSavedViewCreateBody    = `{"name":"inbox","show_on_dashboard":true,"show_in_sidebar":false,"sort_field":"","sort_reverse":false,"filter_rules":[]}`
 )
@@ -86,7 +86,7 @@ func TestGoldenNamedCreateBodySendsNullID(t *testing.T) {
 	}
 }
 
-func TestGoldenUploadCustomFieldsPartSendsFieldAndValue(t *testing.T) {
+func TestGoldenUploadCustomFieldsPartSendsObject(t *testing.T) {
 	t.Parallel()
 
 	var contentType string
@@ -218,7 +218,7 @@ func TestGoldenBodiesAreStableJSON(t *testing.T) {
 		contractMarker string
 	}{
 		"named create":         {goldenNamedCreateBody, `"id":null`},
-		"upload custom fields": {goldenUploadCustomFieldsPart, `"field":7`},
+		"upload custom fields": {goldenUploadCustomFieldsPart, `"7":"msg-1"`},
 		"fk-clearing patch":    {goldenFKClearingPatchBody, `"correspondent":null`},
 		"saved view create":    {goldenSavedViewCreateBody, `"filter_rules":[]`},
 	} {
