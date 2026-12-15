@@ -173,15 +173,17 @@ func writeUploadMetadata(writer *multipart.Writer, req UploadRequest) error {
 }
 
 // writeCustomFieldsField serializes the custom-field values into the JSON
-// form field Paperless-ngx's consumption endpoint expects.
+// form field Paperless-ngx's consumption endpoint expects: an object mapping
+// each field id (decimal string key) to its value string, per documents/serialisers.py
+// validate_custom_fields. The array form is rejected with HTTP 400.
 func writeCustomFieldsField(writer *multipart.Writer, fields []CustomFieldValue) error {
 	if len(fields) == 0 {
 		return nil
 	}
 
-	params := make([]customFieldValuePayload, 0, len(fields))
+	params := make(map[string]string, len(fields))
 	for _, field := range fields {
-		params = append(params, customFieldValuePayload(field))
+		params[strconv.Itoa(field.Field.Get())] = field.Value
 	}
 
 	encoded, err := json.Marshal(params)
