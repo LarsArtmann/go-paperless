@@ -55,6 +55,12 @@ Paperless-ngx REST client SDK. Single-module repo, root package `paperless`.
   2026-11 split); `wire_golden_test.go` is the one documented cross-domain bucket (its
   golden bodies live in package constants shared with `TestGoldenBodiesAreStableJSON` and
   `TestMigrationGuideMatchesPackage`). CONTRIBUTING carries the rule.
+- **Upload custom_fields = object mapping field ids to values; PATCH keeps the array**: the only
+  valued shape Paperless-ngx 3.5.1 accepts (`documents/serialisers.py` `validate_custom_fields`;
+  the legacy `{"field":N,"value":...}` array gets HTTP 400). The fake rejects every other upload
+  shape with the server's 400 message (shape only, no field-existence check); goldens for both
+  live in `wire_golden_test.go`. `ListCustomFields` (v0.5.4) is the list companion of
+  `FindCustomField` and mirrors `ListTags`.
 - **Race coverage is deliberate and redundant by design**: CI runs `nix flake check` (which
   builds `checks.test-race`) AND an explicit `go test -race ./…` job, matching the
   standalone govulncheck/gosec job pattern — the explicit job exists so tooling that only

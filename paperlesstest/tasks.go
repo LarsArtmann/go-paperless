@@ -1,9 +1,11 @@
 package paperlesstest
 
 import (
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -29,8 +31,9 @@ type Upload struct {
 	DocumentType string
 	// Tags are the raw "tags" form field values, one entry per repeated field.
 	Tags []string
-	// CustomFields is the raw "custom_fields" form field (JSON array, ""
-	// when not sent).
+	// CustomFields is the raw "custom_fields" form field: a JSON list of
+	// integer field ids or an object mapping field ids to values ("" when
+	// not sent).
 	CustomFields string
 }
 
@@ -231,6 +234,13 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	customFields := r.FormValue("custom_fields")
+	if message := invalidCustomFieldsMessage(customFields); message != "" {
+		s.writeJSON(w, http.StatusBadRequest, map[string][]string{"custom_fields": {message}})
+
+		return
+	}
+
 	upload := Upload{
 		Filename:      header.Filename,
 		Content:       content,
@@ -239,7 +249,7 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		Correspondent: r.FormValue("correspondent"),
 		DocumentType:  r.FormValue("document_type"),
 		Tags:          r.MultipartForm.Value["tags"],
-		CustomFields:  r.FormValue("custom_fields"),
+		CustomFields:  customFields,
 	}
 
 	s.mu.Lock()
@@ -482,17 +492,91 @@ func atoiSlice(raw []string) []paperless.TagID {
 	return tagIDs
 }
 
-// parseCustomFieldsJSON parses the custom_fields form field (a JSON array
-// of {"field": N, "value": "..."} objects).
+// customFieldsShapeMessage is the server's validation error for a
+// custom_fields field that is neither a JSON list nor a JSON object.
+const customFieldsShapeMessage = "Custom fields must be a list of integers " +
+	"or an object mapping ids to values."
+
+// invalidCustomFieldsMessage validates the custom_fields upload form field
+// against the real server's contract: absent, a JSON list of integer field
+// ids, or an object whose keys are integer field ids. It returns the
+// server's validation error message, "" when the field is well-formed.
+func invalidCustomFieldsMessage(raw string) string {
+	if raw == "" {
+		return ""
+	}
+
+	var fieldIDs []int
+	if err := json.Unmarshal([]byte(raw), &fieldIDs); err == nil && fieldIDs != nil {
+		return ""
+	}
+
+	var fieldValues map[string]any
+	if err := json.Unmarshal([]byte(raw), &fieldValues); err != nil || fieldValues == nil {
+		return customFieldsShapeMessage
+	}
+
+	for _, key := range slices.Sorted(maps.Keys(fieldValues)) {
+		if _, err := strconv.Atoi(key); err != nil {
+			return "Custom field id must be an integer: " + key
+		}
+	}
+
+	return ""
+}
+
+// parseCustomFieldsJSON parses the custom_fields form field into stored
+// values: an object maps integer field ids to their values (a string value
+// is kept as-is, any other JSON value as its exact raw JSON text), a list of integers
+// assigns each id an empty value. An absent field parses as none, and so
+// does a shape invalidCustomFieldsMessage rejects (it never reaches
+// consumption).
 func parseCustomFieldsJSON(raw string) []CustomFieldValue {
 	if raw == "" {
 		return nil
 	}
 
-	var fields []CustomFieldValue
-	if err := json.Unmarshal([]byte(raw), &fields); err != nil {
+	var fieldIDs []int
+	if err := json.Unmarshal([]byte(raw), &fieldIDs); err == nil && fieldIDs != nil {
+		values := make([]CustomFieldValue, 0, len(fieldIDs))
+		for _, fieldID := range fieldIDs {
+			values = append(values, CustomFieldValue{Field: paperless.NewCustomFieldID(fieldID)})
+		}
+
+		return values
+	}
+
+	var fieldValues map[string]jsontext.Value
+	if err := json.Unmarshal([]byte(raw), &fieldValues); err != nil || fieldValues == nil {
 		return nil
 	}
 
-	return fields
+	values := make([]CustomFieldValue, 0, len(fieldValues))
+	for _, key := range slices.Sorted(maps.Keys(fieldValues)) {
+		fieldID, err := strconv.Atoi(key)
+		if err != nil {
+			return nil
+		}
+
+		values = append(values, CustomFieldValue{
+			Field: paperless.NewCustomFieldID(fieldID),
+			Value: customFieldValueText(fieldValues[key]),
+		})
+	}
+
+	return values
+}
+
+// customFieldValueText renders one object-form custom-field value: a JSON
+// string keeps its decoded text, any other JSON value contributes its exact
+// raw JSON text (integer values stay literal, never float64 exponent text).
+func customFieldValueText(value jsontext.Value) string {
+	if len(value) > 0 && value[0] == '"' {
+		var text string
+		if err := json.Unmarshal(value, &text); err == nil {
+			return text
+		}
+	}
+
+	return string(value)
 }

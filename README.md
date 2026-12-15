@@ -13,7 +13,7 @@ pipelines are domain-coupled and stay in the consuming repos.
 
 ## Features
 
-- Upload documents (content-hash friendly metadata: tags, correspondents, document types, custom fields)
+- Upload documents (content-hash friendly metadata: tags, correspondents, document types, custom fields; uploads send `custom_fields` as a JSON object mapping field ids to values, the only valued shape Paperless-ngx accepts)
 - `Ensure*` idempotent lookups: `EnsureTag`, `EnsureCorrespondent`, `EnsureDocumentType`, `EnsureCustomField`, `EnsureStoragePath` (tags self-heal legacy auto-matching; storage paths keep their existing directory template)
 - Tags: `ListTags` (id + name, for resolving document tag IDs)
 - Task polling (`GetTask`, `TaskOutcome`, `WaitForTask`) for Paperless' async consumption pipeline, including duplicate-refusal detection (`TaskOutcome.Duplicate` returns `(documentID DocumentID, inTrash bool, refused bool)` in that order)
@@ -22,7 +22,7 @@ pipelines are domain-coupled and stay in the consuming repos.
 - Share links: `CreateShareLink` (server-generated slug), `ListShareLinks`, `DeleteShareLink`
 - Saved views: `ListSavedViews`, `CreateSavedView`, `DeleteSavedView`
 - Storage paths: `FindStoragePath`, `EnsureStoragePath`, `ListStoragePaths`
-- Custom fields: `FindCustomField` (read-only lookup), `EnsureCustomField`
+- Custom fields: `FindCustomField` (read-only lookup), `EnsureCustomField`, `ListCustomFields` (every custom-field definition: id, name and data type, paged over `/api/custom_fields/`)
 - Name resolution: `GetCorrespondentName`, `GetDocumentTypeName`
 - Capability probing (`ProbeCapabilities`) for version differences
 - Respectful retry: `RetryAfterError` carries `Retry-After` hints; opt-in automatic retries via `WithRetry(RetryPolicy)` (transient-only, bodies replay, hints override backoff)

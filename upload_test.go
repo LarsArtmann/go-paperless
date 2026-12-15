@@ -377,8 +377,11 @@ func TestUploadSendsDocumentTypeAndCustomFields(t *testing.T) {
 		t.Fatalf("document_type = %q, want 3", gotDocumentType)
 	}
 
-	if gotCustomFields != `[{"field":1,"value":"msg-123"}]` {
-		t.Fatalf("custom_fields = %q, want the JSON array", gotCustomFields)
+	if gotCustomFields != `{"1":"msg-123"}` {
+		t.Fatalf(
+			"custom_fields = %q, want the object mapping field ids to values",
+			gotCustomFields,
+		)
 	}
 }
 

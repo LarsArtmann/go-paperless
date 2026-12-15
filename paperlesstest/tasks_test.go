@@ -1,8 +1,13 @@
 package paperlesstest
 
 import (
+	"bytes"
 	"context"
+	"io"
+	"mime/multipart"
+	"net/http"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -170,7 +175,7 @@ func TestUploadAppliesFormMetadata(t *testing.T) {
 		t.Errorf("captured tags/type = %v/%q, want [2 4]/3", upload.Tags, upload.DocumentType)
 	}
 
-	if upload.CustomFields != `[{"field":8,"value":"msg-99"}]` {
+	if upload.CustomFields != `{"8":"msg-99"}` {
 		t.Errorf("captured custom_fields = %q", upload.CustomFields)
 	}
 
@@ -233,4 +238,175 @@ func TestUploadWithoutTitleUsesFilename(t *testing.T) {
 	if len(metas) != 1 || metas[0].Title != "scan" {
 		t.Errorf("stored title = %v, want \"scan\" (filename minus extension)", metas)
 	}
+}
+
+func TestUploadRejectsLegacyCustomFieldArray(t *testing.T) {
+	t.Parallel()
+
+	server := NewServer(t)
+	defer server.Close()
+
+	response := postRawUpload(t, server, `[{"field":7,"value":"x"}]`)
+	defer response.Body.Close()
+
+	if response.StatusCode != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400 for the legacy custom_fields array", response.StatusCode)
+	}
+
+	raw, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatalf("read response body: %v", err)
+	}
+
+	if !strings.Contains(
+		string(raw),
+		"Custom fields must be a list of integers or an object mapping ids to values.",
+	) {
+		t.Errorf("body = %s, want the shape validation message", raw)
+	}
+}
+
+func TestUploadRejectsNonIntegerCustomFieldID(t *testing.T) {
+	t.Parallel()
+
+	server := NewServer(t)
+	defer server.Close()
+
+	response := postRawUpload(t, server, `{"abc":"x"}`)
+	defer response.Body.Close()
+
+	if response.StatusCode != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400 for a non-integer custom field id", response.StatusCode)
+	}
+
+	raw, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatalf("read response body: %v", err)
+	}
+
+	if !strings.Contains(string(raw), "Custom field id must be an integer: abc") {
+		t.Errorf("body = %s, want the non-integer id validation message", raw)
+	}
+}
+
+func TestUploadCustomFieldIDListAssignsEmptyValues(t *testing.T) {
+	t.Parallel()
+
+	server := NewServer(t)
+	defer server.Close()
+
+	response := postRawUpload(t, server, "[7,8]")
+	defer response.Body.Close()
+
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200 for the id-list custom_fields form", response.StatusCode)
+	}
+
+	documents := server.Documents()
+	if len(documents) != 1 {
+		t.Fatalf("documents = %d, want the consumed upload", len(documents))
+	}
+
+	want := []CustomFieldValue{
+		{Field: paperless.NewCustomFieldID(7)},
+		{Field: paperless.NewCustomFieldID(8)},
+	}
+	if !slices.Equal(documents[0].CustomFields, want) {
+		t.Errorf(
+			"stored custom fields = %v, want both ids with empty values",
+			documents[0].CustomFields,
+		)
+	}
+}
+
+func TestUploadCustomFieldValuesLandInIDOrder(t *testing.T) {
+	t.Parallel()
+
+	server := NewServer(t)
+	defer server.Close()
+
+	client := newTestClient(t, server)
+
+	taskID, err := client.Upload(context.Background(), paperless.UploadRequest{
+		Filename: "fields.pdf",
+		Content:  []byte("%PDF-fields"),
+		CustomFields: []paperless.CustomFieldValue{
+			{Field: paperless.NewCustomFieldID(9), Value: "beta"},
+			{Field: paperless.NewCustomFieldID(3), Value: "alpha"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("Upload: %v", err)
+	}
+
+	if _, err := client.WaitForTask(context.Background(), taskID, time.Millisecond); err != nil {
+		t.Fatalf("WaitForTask: %v", err)
+	}
+
+	metas, err := client.ListDocumentMetas(context.Background())
+	if err != nil {
+		t.Fatalf("ListDocumentMetas: %v", err)
+	}
+
+	if len(metas) != 1 {
+		t.Fatalf("metas = %d entries, want the consumed document", len(metas))
+	}
+
+	want := []paperless.CustomFieldValue{
+		{Field: paperless.NewCustomFieldID(3), Value: "alpha"},
+		{Field: paperless.NewCustomFieldID(9), Value: "beta"},
+	}
+	if !slices.Equal(metas[0].CustomFields, want) {
+		t.Errorf(
+			"stored custom fields = %v, want the values in id order %v",
+			metas[0].CustomFields,
+			want,
+		)
+	}
+}
+
+// postRawUpload posts one hand-built multipart upload straight to the fake
+// (bypassing the SDK client) with the given raw custom_fields form field.
+func postRawUpload(tb testing.TB, server *Server, customFields string) *http.Response {
+	tb.Helper()
+
+	var body bytes.Buffer
+
+	writer := multipart.NewWriter(&body)
+
+	file, err := writer.CreateFormFile("document", "raw.pdf")
+	if err != nil {
+		tb.Fatalf("CreateFormFile: %v", err)
+	}
+
+	if _, err := file.Write([]byte("%PDF-raw")); err != nil {
+		tb.Fatalf("write document part: %v", err)
+	}
+
+	if err := writer.WriteField("custom_fields", customFields); err != nil {
+		tb.Fatalf("write custom_fields part: %v", err)
+	}
+
+	if err := writer.Close(); err != nil {
+		tb.Fatalf("close multipart writer: %v", err)
+	}
+
+	request, err := http.NewRequestWithContext(
+		context.Background(),
+		http.MethodPost,
+		server.URL()+"/api/documents/post_document/",
+		&body,
+	)
+	if err != nil {
+		tb.Fatalf("build raw upload request: %v", err)
+	}
+
+	request.Header.Set("Content-Type", writer.FormDataContentType())
+
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		tb.Fatalf("POST raw upload: %v", err)
+	}
+
+	return response
 }
