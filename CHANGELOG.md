@@ -6,6 +6,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [0.5.4] - 2026-12-15
+
+### Fixed
+
+- **Uploads now send `custom_fields` as a JSON object mapping field ids
+  to values (`{"7":"msg-1"}`) instead of the array of
+  `{"field":N,"value":"..."}` objects.** Paperless-ngx 3.5.1
+  (`documents/serialisers.py`, `validate_custom_fields`) rejects the
+  array form with HTTP 400, so every upload carrying custom fields
+  failed against a real server (447 rejected uploads in one bank-sync
+  run on 2026-12-13). Consumers on affected servers must upgrade to
+  stop losing uploads; the PATCH path (`UpdateDocument`) is unchanged
+  and keeps the array.
+- **The `paperlesstest` fake now enforces the real upload contract.**
+  It answers 400 with the server's message for any other shape; a list
+  of field ids or an object mapping ids to values pass; it does not
+  check that a field exists. A consumer test can no longer pass
+  against a shape the real server refuses.
+
+### Added
+
+- **`CustomField` and `Client.ListCustomFields`**, the list of
+  custom-field definitions (id, name, data type) paged over
+  `/api/custom_fields/`. Consumers resolving the field ids embedded in
+  document metadata to names no longer need the by-name lookup only.
+
 ## [0.5.3] - 2026-11-14
 
 ### Added
