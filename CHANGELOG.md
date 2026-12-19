@@ -6,6 +6,40 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [0.5.5] - 2026-12-19
+
+### Added
+
+- **`Client.GetDocumentMeta`**, single-document metadata over the DRF
+  detail route (`GET /api/documents/{id}/`): one `DocumentMeta` without
+  paging the whole archive, through the same payload conversion the list
+  runs. A document the archive does not hold answers the classified
+  `paperless.document_not_found` rejection; a malformed body stays the
+  classified `paperless.decode_document` corruption.
+
+### Fixed
+
+- **`UpdateDocument` can now clear a document's last custom field.** The
+  PATCH payload's `custom_fields` member carried `omitempty`, so an EMPTY
+  non-nil set was dropped from the wire and a caller could never send
+  `"custom_fields":[]` (Paperless-ngx replaces the whole set when the
+  member rides the PATCH, so the empty array is the only shape that
+  clears). It carries `omitzero` instead: nil stays omitted, an empty
+  non-nil set serializes as `[]`. Pinned by
+  `TestGoldenCustomFieldsClearingPatchSendsEmptyArray`.
+- **`UpdateDocument` no longer sends `"correspondent":null` and
+  `"document_type":null` when the caller set neither, which cleared both
+  fields on every PATCH.** Under encoding/json/v2 a nil pointer
+  serializes as null, and DRF PATCH clears a nullable FK on null, so any
+  update that only set other fields wiped both FKs on the server. The
+  payload now omits a nil pointer member; a pointer to a zero ID still
+  sends null and still clears (the FK-clearing contract, unchanged).
+  Callers who relied on the accidental clearing must pass a pointer to a
+  zero ID instead. The payload carries the ID pointers as
+  pointer-to-pointer with `omitzero`: jsonv2's omitzero consults the
+  pointed-to branded ID's `IsZero` method, so a plain `*ID` field would
+  have dropped the pointer-to-zero null too.
+
 ## [0.5.4] - 2026-12-15
 
 ### Fixed
@@ -644,6 +678,7 @@ error-code catalog, and supply-chain/tooling cleanup.
 - Typed errors via `github.com/larsartmann/go-error-family`
 - httptest-based test suite, green under `-race`
 
+[0.5.5]: https://github.com/LarsArtmann/go-paperless/releases/tag/v0.5.5
 [0.4.2]: https://github.com/LarsArtmann/go-paperless/releases/tag/v0.4.2
 [0.4.1]: https://github.com/LarsArtmann/go-paperless/releases/tag/v0.4.1
 [0.4.0]: https://github.com/LarsArtmann/go-paperless/releases/tag/v0.4.0
