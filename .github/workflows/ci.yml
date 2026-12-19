@@ -87,12 +87,18 @@ jobs:
       # as a 0.x minor) skips the gate when the HEAD commit message
       # carries the [api-break] marker — the release commit is then the
       # documented re-baseline point.
+      # gorelease also exits non-zero when it cannot suggest a release
+      # version, which happens when its base tag is older than the newest
+      # version the module proxy already serves (a release push whose tag
+      # reaches the checkout after the commit): only compatible changes,
+      # still exit 1. The exit code is therefore ignored and the report is
+      # the verdict.
       - run: |
           if git log -1 --pretty=%B | grep -q '\[api-break\]'; then
             echo "::notice::HEAD commit declares an intentional API break ([api-break] marker) — gate skipped; ship as a 0.x minor."
             exit 0
           fi
-          report=$(GOFLAGS= go run golang.org/x/exp/cmd/gorelease@latest -base="$(git describe --tags --abbrev=0)")
+          report=$(GOFLAGS= go run golang.org/x/exp/cmd/gorelease@latest -base="$(git describe --tags --abbrev=0)" || true)
           echo "$report"
           if echo "$report" | grep -q '^## incompatible changes'; then
             echo "::error::Breaking API changes vs $(git describe --tags --abbrev=0). Ship them as an intentional 0.x minor: mark the release commit with [api-break]."
