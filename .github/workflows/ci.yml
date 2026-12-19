@@ -100,6 +100,13 @@ jobs:
           fi
           report=$(GOFLAGS= go run golang.org/x/exp/cmd/gorelease@latest -base="$(git describe --tags --abbrev=0)" || true)
           echo "$report"
+          # A real report always carries a summary heading; anything else
+          # is a tool failure (a dirty tree, a missing base) and must not
+          # read as a clean diff.
+          if ! echo "$report" | grep -q '^# summary'; then
+            echo "::error::gorelease produced no report; the API diff was not checked."
+            exit 1
+          fi
           if echo "$report" | grep -q '^## incompatible changes'; then
             echo "::error::Breaking API changes vs $(git describe --tags --abbrev=0). Ship them as an intentional 0.x minor: mark the release commit with [api-break]."
             exit 1
