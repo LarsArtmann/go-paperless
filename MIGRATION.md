@@ -82,7 +82,11 @@ and both matter only if you mirror the SDK's HTTP payloads yourself
    nullable FK. Sending `0` was a DRF invalid-primary-key rejection;
    sending nothing was a silent no-op (that silent no-op was itself a
    v0.5.2-era bug under encoding/json/v2, fixed and pinned — see
-   CHANGELOG [Unreleased]).
+   CHANGELOG [Unreleased]). A nil pointer member is OMITTED instead of
+   sending null: under encoding/json, v1 and v2 alike, a nil pointer
+   without an omit option serializes as null, and DRF PATCH clears a
+   nullable FK on null, so an update that does not name the field must
+   never carry it.
 
 ## paperlesstest fixtures
 

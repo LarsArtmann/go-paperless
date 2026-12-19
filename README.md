@@ -24,6 +24,7 @@ pipelines are domain-coupled and stay in the consuming repos.
 - Storage paths: `FindStoragePath`, `EnsureStoragePath`, `ListStoragePaths`
 - Custom fields: `FindCustomField` (read-only lookup), `EnsureCustomField`, `ListCustomFields` (every custom-field definition: id, name and data type, paged over `/api/custom_fields/`)
 - Name resolution: `GetCorrespondentName`, `GetDocumentTypeName`
+- Single-document metadata: `GetDocumentMeta` (one document's `DocumentMeta` off the DRF detail route, no archive-wide paging)
 - Capability probing (`ProbeCapabilities`) for version differences
 - Respectful retry: `RetryAfterError` carries `Retry-After` hints; opt-in automatic retries via `WithRetry(RetryPolicy)` (transient-only, bodies replay, hints override backoff)
 - Observability hooks: `WithRequestHook` / `WithResponseHook` value snapshots

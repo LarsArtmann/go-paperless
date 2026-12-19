@@ -2,10 +2,12 @@ package paperless
 
 import (
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -183,6 +185,183 @@ func TestListDocumentMetasReturnsFields(t *testing.T) {
 	if len(second.CustomFields) != 1 ||
 		second.CustomFields[0] != (CustomFieldValue{Field: NewCustomFieldID(4), Value: "msg-9"}) {
 		t.Errorf("custom fields = %v, want [{4 msg-9}]", second.CustomFields)
+	}
+}
+
+// GetDocumentMeta reads ONE document off the DRF detail route; these pins
+// sit beside the list test because the two readers must never drift: the
+// single read runs the same payload conversion as the list, classifies a
+// malformed body itself, and reclassifies only the transport's 404.
+
+func TestGetDocumentMetaMatchesListConversion(t *testing.T) {
+	t.Parallel()
+
+	// One document served identically by the detail route and by the list,
+	// carrying every field the conversion owns (title, correspondent,
+	// document type, tags, both checksum shapes via versions, custom
+	// fields, content).
+	payload := `{` +
+		`"id":42,"title":"Golden","correspondent":7,"created":"2026-09-03T00:00:00Z",` +
+		`"document_type":5,"tags":[3,9],` +
+		`"versions":[{"id":42,"checksum":"sha-root","is_root":true},{"id":41,"checksum":"sha-old","is_root":false}],` +
+		`"custom_fields":[{"field":4,"value":"msg-9"}],"content":"OCR text"}`
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/documents/42/":
+			if r.URL.RawQuery != "" {
+				t.Errorf("detail request carried a query string: %q", r.URL.RawQuery)
+			}
+
+			_, _ = w.Write([]byte(payload))
+		case "/api/documents/":
+			_, _ = w.Write([]byte(`{"count":1,"results":[` + payload + `]}`))
+		default:
+			t.Errorf("unexpected path %q", r.URL.Path)
+		}
+	}))
+	defer server.Close()
+
+	client, err := New(server.URL, "token")
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+
+	got, err := client.GetDocumentMeta(t.Context(), 42)
+	if err != nil {
+		t.Fatalf("GetDocumentMeta: %v", err)
+	}
+
+	want, err := client.ListDocumentMetas(t.Context())
+	if err != nil {
+		t.Fatalf("ListDocumentMetas: %v", err)
+	}
+
+	if len(want) != 1 {
+		t.Fatalf("list = %d entries, want 1", len(want))
+	}
+
+	// The identity pin: the single read must be the SAME conversion the
+	// list runs, field for field.
+	if !reflect.DeepEqual(got, want[0]) {
+		t.Errorf("GetDocumentMeta = %+v, want the list's conversion %+v", got, want[0])
+	}
+
+	if got.ID.Get() != 42 || got.Title != "Golden" || got.Correspondent.Get() != 7 {
+		t.Errorf("identity fields = %+v", got)
+	}
+
+	if got.DocumentTypeID.Get() != 5 {
+		t.Errorf("document type = %d, want 5", got.DocumentTypeID.Get())
+	}
+
+	if len(got.TagIDs) != 2 || got.TagIDs[0].Get() != 3 || got.TagIDs[1].Get() != 9 {
+		t.Errorf("tags = %v, want [3 9]", got.TagIDs)
+	}
+
+	if got.Checksum != "sha-root" {
+		t.Errorf("checksum = %q, want the root version's sha-root", got.Checksum)
+	}
+
+	if len(got.CustomFields) != 1 ||
+		got.CustomFields[0] != (CustomFieldValue{Field: NewCustomFieldID(4), Value: "msg-9"}) {
+		t.Errorf("custom fields = %v, want [{4 msg-9}]", got.CustomFields)
+	}
+
+	if got.Content != "OCR text" {
+		t.Errorf("content = %q, want OCR text", got.Content)
+	}
+}
+
+func TestGetDocumentMetaCorruptBodyIsClassified(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"id":42,"title":`))
+	}))
+	defer server.Close()
+
+	client, err := New(server.URL, "token")
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+
+	_, err = client.GetDocumentMeta(t.Context(), 42)
+	if err == nil {
+		t.Fatal("expected a classified corruption for a malformed body")
+	}
+
+	familyErr, ok := errors.AsType[*errorfamily.Error](err)
+	if !ok {
+		t.Fatalf("error is not a classified error: %v", err)
+	}
+
+	if familyErr.ErrorCode() != "paperless.decode_document" {
+		t.Errorf("code = %q, want paperless.decode_document", familyErr.ErrorCode())
+	}
+
+	if familyErr.ErrorFamily() != errorfamily.Corruption {
+		t.Errorf("family = %v, want Corruption", familyErr.ErrorFamily())
+	}
+}
+
+func TestGetDocumentMetaErrorClassification(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name       string
+		status     int
+		wantCode   string
+		wantFamily errorfamily.Family
+	}{
+		{
+			name:       "404 reclassifies into not found",
+			status:     http.StatusNotFound,
+			wantCode:   "paperless.document_not_found",
+			wantFamily: errorfamily.Rejection,
+		},
+		{
+			name:       "another error status keeps the transport classification",
+			status:     http.StatusInternalServerError,
+			wantCode:   "paperless.server_error",
+			wantFamily: errorfamily.Transient,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			server := httptest.NewServer(
+				http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+					w.WriteHeader(tt.status)
+				}),
+			)
+			defer server.Close()
+
+			client, err := New(server.URL, "token")
+			if err != nil {
+				t.Fatalf("New: %v", err)
+			}
+
+			_, err = client.GetDocumentMeta(t.Context(), 42)
+			if err == nil {
+				t.Fatal("expected a classified error")
+			}
+
+			familyErr, ok := errors.AsType[*errorfamily.Error](err)
+			if !ok {
+				t.Fatalf("error is not a classified error: %v", err)
+			}
+
+			if familyErr.ErrorCode() != tt.wantCode {
+				t.Errorf("code = %q, want %q", familyErr.ErrorCode(), tt.wantCode)
+			}
+
+			if familyErr.ErrorFamily() != tt.wantFamily {
+				t.Errorf("family = %v, want %v", familyErr.ErrorFamily(), tt.wantFamily)
+			}
+		})
 	}
 }
 

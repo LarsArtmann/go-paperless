@@ -30,6 +30,7 @@ outer retry loop treats an inner loop's exhaustion as terminal.
 | `paperless.empty_saved_view_id` | Saved view ID argument was zero                                                                                                             |
 | `paperless.empty_storage_path`  | Storage path name or directory template was empty                                                                                           |
 | `paperless.empty_update`        | `UpdateDocument` called with no fields set                                                                                                  |
+| `paperless.document_not_found`  | `GetDocumentMeta` read a document the archive does not hold (the transport's 404 reclassified; wraps the classified status error)           |
 | `paperless.invalid_retry`       | `WithRetry` passed a negative `MaxAttempts` (wraps `ErrInvalidConfig`, so `errors.Is` still matches; the offending value is in the message) |
 | `paperless.invalid_config`      | `New` called with an empty base URL or token (wraps the `ErrInvalidConfig` sentinel, so `errors.Is` still matches)                          |
 

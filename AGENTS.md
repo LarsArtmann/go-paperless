@@ -60,7 +60,12 @@ Paperless-ngx REST client SDK. Single-module repo, root package `paperless`.
   the legacy `{"field":N,"value":...}` array gets HTTP 400). The fake rejects every other upload
   shape with the server's 400 message (shape only, no field-existence check); goldens for both
   live in `wire_golden_test.go`. `ListCustomFields` (v0.5.4) is the list companion of
-  `FindCustomField` and mirrors `ListTags`.
+  `FindCustomField` and mirrors `ListTags`. Since v0.5.5 the PATCH member carries `omitzero`:
+  a nil set is omitted and an EMPTY non-nil set serializes as `"custom_fields":[]` (Paperless
+  replaces the set, so the empty array is the only way to clear a document's last custom field),
+  and the `correspondent`/`document_type` pointer members are OMITTED when nil, never null (a
+  nil pointer without an omit option serializes as null, and DRF PATCH clears a nullable FK on
+  null; the FK-clearing contract needs a pointer to a zero ID, see MIGRATION.md).
 - **Race coverage is deliberate and redundant by design**: CI runs `nix flake check` (which
   builds `checks.test-race`) AND an explicit `go test -race ./…` job, matching the
   standalone govulncheck/gosec job pattern — the explicit job exists so tooling that only

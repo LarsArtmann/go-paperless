@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -217,23 +218,79 @@ func (c *Client) ListDocumentMetas(ctx context.Context) ([]DocumentMeta, error) 
 
 	metas := make([]DocumentMeta, 0, len(entries))
 	for i := range entries {
-		entry := &entries[i]
-
-		metas = append(metas, DocumentMeta{
-			ID:            entry.ID,
-			Title:         entry.Title,
-			Correspondent: entry.Correspondent,
-			//nolint:branching-flow // RFC3339 wire string parsed at the boundary; branded slots are the v2 typed-API scope
-			Created:        parseDocumentCreated(entry.Created),
-			TagIDs:         entry.Tags,
-			DocumentTypeID: entry.DocumentType,
-			CustomFields:   customFieldsFromPayload(entry.CustomFields),
-			Checksum:       entry.effectiveChecksum(),
-			Content:        entry.Content,
-		})
+		metas = append(metas, documentMetaFromPayload(entries[i]))
 	}
 
 	return metas, nil
+}
+
+// documentMetaFromPayload converts one wire payload into the public
+// DocumentMeta. Shared by ListDocumentMetas and GetDocumentMeta so the
+// list and the single-document read answer the same shape.
+func documentMetaFromPayload(payload documentMetaPayload) DocumentMeta {
+	return DocumentMeta{
+		ID:            payload.ID,
+		Title:         payload.Title,
+		Correspondent: payload.Correspondent,
+		//nolint:branching-flow // RFC3339 wire string parsed at the boundary; branded slots are the v2 typed-API scope
+		Created:        parseDocumentCreated(payload.Created),
+		TagIDs:         payload.Tags,
+		DocumentTypeID: payload.DocumentType,
+		CustomFields:   customFieldsFromPayload(payload.CustomFields),
+		Checksum:       payload.effectiveChecksum(),
+		Content:        payload.Content,
+	}
+}
+
+// GetDocumentMeta returns one document's metadata snapshot, the
+// single-document sibling of ListDocumentMetas: the metadata backfill and
+// the owner's receipt-key edits read one document's current custom fields
+// without paging the whole archive. It reads the DRF detail route
+// (GET /api/documents/{id}/), which serves the same DocumentSerializer the
+// list serves per item; the /metadata/ action is a different document (file
+// checksums, sizes and OCR metadata, no custom fields). A document the
+// archive does not hold answers the classified paperless.document_not_found
+// rejection instead of the transport's generic client error.
+func (c *Client) GetDocumentMeta(ctx context.Context, id int64) (DocumentMeta, error) {
+	raw, err := c.doRequest(
+		ctx,
+		http.MethodGet,
+		fmt.Sprintf(pathDocumentDetail, id),
+		"",
+		nil,
+		"",
+	)
+	if err != nil {
+		return DocumentMeta{}, missingDocumentError(err, id)
+	}
+
+	var payload documentMetaPayload
+
+	if unmarshalErr := json.Unmarshal(raw, &payload); unmarshalErr != nil {
+		return DocumentMeta{}, errorfamily.WrapCorruption(
+			unmarshalErr,
+			"paperless.decode_document",
+			"could not decode document metadata",
+		).WithContext("id", strconv.FormatInt(id, 10))
+	}
+
+	return documentMetaFromPayload(payload), nil
+}
+
+// missingDocumentError reclassifies the transport's generic 4xx rejection
+// into the dedicated not-found code when the archive answered 404, so a
+// caller branches on a missing document without matching status contexts;
+// every other failure keeps its transport classification untouched.
+func missingDocumentError(err error, documentID int64) error {
+	if familyErr, ok := errors.AsType[*errorfamily.Error](err); ok &&
+		familyErr.ErrorCode() == "paperless.client_error" &&
+		familyErr.ErrorContext()["status"] == strconv.Itoa(http.StatusNotFound) {
+		return errorfamily.WrapRejection(err, "paperless.document_not_found",
+			"Paperless-ngx holds no document with this id").
+			WithContext("id", strconv.FormatInt(documentID, 10))
+	}
+
+	return err //nolint:erraudit // passthrough: keeps inner code+family
 }
 
 // UpdateDocumentRequest carries the fields a metadata backfill may change.
@@ -292,21 +349,35 @@ func (c *Client) UpdateDocument(
 // document serializer. Pointer fields are emitted only when set; an empty
 // TagIDs slice is omitted so other-field updates never touch tags.
 //
-// The ID pointer fields carry NO omitempty — deliberately. A pointer to a
-// zero branded ID marshals as null (the FK-clearing contract), and under
-// encoding/json/v2 an omitempty field whose encoding is null is dropped
-// entirely, which would silently turn a clearing update into a no-op. A
-// nil pointer is omitted by the standard rules anyway; the pointer-to-zero
-// null must survive.
+// The ID pointer fields are pointers to the REQUEST's pointer, carrying
+// omitzero, and the extra indirection is load-bearing: jsonv2's omitzero
+// consults the IsZero method of the pointed-to branded ID, so a plain *ID
+// field would drop a pointer-to-zero null (the FK-clearing contract) the
+// same way it drops a nil. The double pointer has no IsZero method of its
+// own, so omitzero falls back to the reflect zero: nil (the caller did not
+// name the field) is omitted, anything named is emitted, and under
+// encoding/json, v1 and v2 alike, a nil pointer without an omit option
+// serializes as null, and DRF PATCH clears a nullable FK on null, so a nil
+// or zero ID dereferences to exactly that null while a real id stays its
+// number. An omitempty field whose encoding is null is dropped entirely
+// under jsonv2, which would silently turn a clearing update into a no-op.
 //
 // SDK↔fake wire-shape mirror is deliberate: the fake must serialize exactly the SDK's parse shape.
 type documentUpdatePayload struct {
-	Title         *string                   `json:"title,omitempty"`
-	Created       *string                   `json:"created,omitempty"`
-	Correspondent *CorrespondentID          `json:"correspondent"`
-	TagIDs        []TagID                   `json:"tags,omitempty"`
-	DocumentType  *DocumentTypeID           `json:"document_type"`
-	CustomFields  []customFieldValuePayload `json:"custom_fields,omitempty"`
+	Title         *string           `json:"title,omitempty"`
+	Created       *string           `json:"created,omitempty"`
+	Correspondent **CorrespondentID `json:"correspondent,omitzero"`
+	TagIDs        []TagID           `json:"tags,omitempty"`
+	DocumentType  **DocumentTypeID  `json:"document_type,omitzero"`
+	// CustomFields replaces the document's whole custom field set when
+	// present on the wire (Paperless-ngx PATCH semantics). The nil slice is
+	// omitted (other fields untouched); the EMPTY non-nil slice serializes
+	// as "custom_fields": [] and CLEARS the set, which is why the field
+	// carries omitzero and not omitempty: under encoding/json/v2 omitzero
+	// omits exactly the zero (nil) slice, while omitempty also drops an
+	// empty non-nil slice and would make clearing the last custom field
+	// impossible.
+	CustomFields []customFieldValuePayload `json:"custom_fields,omitzero"`
 }
 
 // customFieldValuePayload is the wire shape of one document custom-field
@@ -347,13 +418,11 @@ func buildDocumentUpdatePayload(req UpdateDocumentRequest) documentUpdatePayload
 	}
 
 	if req.CorrespondentID != nil {
-		id := *req.CorrespondentID
-		payload.Correspondent = &id
+		payload.Correspondent = &req.CorrespondentID
 	}
 
 	if req.DocumentTypeID != nil {
-		id := *req.DocumentTypeID
-		payload.DocumentType = &id
+		payload.DocumentType = &req.DocumentTypeID
 	}
 
 	if req.CustomFields != nil {
