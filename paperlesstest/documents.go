@@ -293,8 +293,15 @@ func (s *Server) routeDocuments(w http.ResponseWriter, r *http.Request) bool {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 
-		s.writePage(w, r, len(s.documents), func(start, end int) any {
-			return s.documentWires(s.documents[start:end])
+		matching, ok := s.filterDocuments(r)
+		if !ok {
+			s.writeJSON(w, http.StatusBadRequest, map[string]string{detailKey: invalidCustomFieldQueryDetail})
+
+			return true
+		}
+
+		s.writePage(w, r, len(matching), func(start, end int) any {
+			return s.documentWires(matching[start:end])
 		})
 
 		return true

@@ -73,6 +73,36 @@ document type, custom fields) and a SHA-256 content checksum — so a
 re-upload of the same bytes is refused as a duplicate, exactly like the
 real server.
 
+## Document list filters
+
+The document list answers the two filters the real server has served
+since 2.15, so a consumer's filtered reads stay meaningful against the
+fake:
+
+- `query` keeps the documents whose title or OCR text carries every
+  whitespace-separated term, ignoring case (the fake has no full-text
+  index, so there is no stemming or fuzzy matching).
+- `custom_field_query` keeps the documents whose custom-field values
+  satisfy the query: an atom `["field", operator, value]` with
+  `exact`, `icontains`, `isnull`, `gt`, `gte`, `lt` or `lte`, combined
+  with `["AND", [nodes]]`, `["OR", [nodes]]` and `["NOT", [nodes]]`,
+  nested freely. A field is named, a document without a value matches
+  no comparison, numbers compare as numbers and other values by text
+  order. A query outside the grammar answers 400 with the detail
+  `invalid custom_field_query`.
+
+```go
+server.AddCustomField("bank_sync_receipt", "string")
+server.AddDocument(paperlesstest.Document{
+    Title:         "Receipt 42",
+    CustomFields: []paperlesstest.CustomFieldValue{{Field: field, Value: "wise/receipt/42"}},
+})
+```
+
+A `GET /api/documents/?custom_field_query=["bank_sync_receipt","exact","wise/receipt/42"]`
+then lists exactly that document; before v0.5.6 the list ignored the
+parameter and answered every document.
+
 ## Scripting tasks
 
 Task outcomes resolve first-in-first-out from the script queue; once dry,

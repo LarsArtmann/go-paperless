@@ -152,6 +152,9 @@ the compiler walks migrations when they upgrade.
   `TestFakeCoversEveryClientRoute` enforces set equality with client.go's `path*`
   constants in both directions, so a new SDK endpoint fails the suite until the fake
   speaks it. Consumers' hand-rolled fakes should be replaced by this package, not extended.
+  The document list filters (`query`, `custom_field_query`; `document_queries.go`, v0.5.6)
+  are evaluated by the fake itself, in the server's grammar: a consumer's receipt-key lookup
+  reads as if against a real archive, and a list that ignores a filter is a fake bug.
 - `nolint` single-line with a reason: `//nolint:<linter> // reason`.
 - **erraudit gate works (healed upstream, verified 2026-09-23)**: run `erraudit ./...
   --type-aware --enforce-go-error-family --disable-extensions` inside `nix develop` (the

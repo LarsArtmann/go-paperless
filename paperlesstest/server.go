@@ -34,6 +34,10 @@ const (
 	// invalidPatchDetail is the DRF detail message for undecodable patch
 	// payloads.
 	invalidPatchDetail = "invalid patch payload"
+
+	// invalidCustomFieldQueryDetail is the DRF detail message for a custom
+	// field query outside the grammar.
+	invalidCustomFieldQueryDetail = "invalid custom_field_query"
 )
 
 // ChecksumShape selects the document checksum wire shape the fake serves
