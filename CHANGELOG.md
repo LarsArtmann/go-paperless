@@ -6,6 +6,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [0.5.6] - 2026-12-27
+
+### Added
+
+- **The fake's document list answers the two filters Paperless-ngx has
+  served since 2.15.** `query` narrows a list to the documents whose
+  title or OCR text carries every whitespace-separated term (ignoring
+  case; the real server searches a full-text index with stemming and
+  fuzzy matching). `custom_field_query` follows the server's grammar
+  exactly: an atom `["field", operator, value]` with `exact`,
+  `icontains`, `isnull`, `gt`, `gte`, `lt` or `lte`, combined with
+  `AND`, `OR` and `NOT`, nested freely. A field is named, a document
+  without a value for it matches no comparison, numbers compare as
+  numbers and everything else by text order, and a query outside the
+  grammar answers HTTP 400 with the detail `invalid custom_field_query`
+  (the status the real server gives; its message text is its own).
+  Both filters compose with each other and with `page`/`page_size`.
+  Before this the list ignored every filter and answered every
+  document, so a consumer's receipt-key lookup read as if the whole
+  archive carried the key. Pinned by the six `TestDocumentList*`
+  specs in `paperlesstest/document_queries_test.go`.
+
 ## [0.5.5] - 2026-12-19
 
 ### Added
