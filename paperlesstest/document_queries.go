@@ -95,7 +95,10 @@ func parseCustomFieldQueryNode(elements []jsontext.Value) (customFieldQuery, boo
 }
 
 // parseCustomFieldQueryCombinator parses ["AND"|"OR"|"NOT", [node, ...]].
-func parseCustomFieldQueryCombinator(kind string, elements []jsontext.Value) (customFieldQuery, bool) {
+func parseCustomFieldQueryCombinator(
+	kind string,
+	elements []jsontext.Value,
+) (customFieldQuery, bool) {
 	if len(elements) != combinatorElementCount {
 		return customFieldQuery{}, false
 	}

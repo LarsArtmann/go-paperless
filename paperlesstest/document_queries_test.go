@@ -83,7 +83,12 @@ func idsText(ids []paperless.DocumentID) string {
 }
 
 // expectIDs fails the test unless the page holds exactly the wanted ids.
-func expectIDs(t *testing.T, label string, got []paperless.DocumentID, want ...paperless.DocumentID) {
+func expectIDs(
+	t *testing.T,
+	label string,
+	got []paperless.DocumentID,
+	want ...paperless.DocumentID,
+) {
 	t.Helper()
 
 	if len(got) != len(want) {
@@ -163,7 +168,11 @@ func TestDocumentListSearchMatchesTitleAndText(t *testing.T) {
 
 	page = listQuery(t, server, nil)
 	if page.count != 3 || len(page.ids) != 3 {
-		t.Fatalf("an unfiltered list holds every document: count %d, ids %s", page.count, idsText(page.ids))
+		t.Fatalf(
+			"an unfiltered list holds every document: count %d, ids %s",
+			page.count,
+			idsText(page.ids),
+		)
 	}
 }
 
@@ -191,20 +200,48 @@ func TestDocumentListCustomFieldQueryAtoms(t *testing.T) {
 		query string
 		want  []paperless.DocumentID
 	}{
-		{label: "exact", query: `["bank_sync_receipt","exact","wise/receipt/1"]`, want: []paperless.DocumentID{wise}},
-		{label: "icontains", query: `["bank_sync_receipt","icontains","QONTO"]`, want: []paperless.DocumentID{qonto}},
-		{label: "isnull true", query: `["bank_sync_receipt","isnull","true"]`, want: []paperless.DocumentID{plain}},
+		{
+			label: "exact",
+			query: `["bank_sync_receipt","exact","wise/receipt/1"]`,
+			want:  []paperless.DocumentID{wise},
+		},
+		{
+			label: "icontains",
+			query: `["bank_sync_receipt","icontains","QONTO"]`,
+			want:  []paperless.DocumentID{qonto},
+		},
+		{
+			label: "isnull true",
+			query: `["bank_sync_receipt","isnull","true"]`,
+			want:  []paperless.DocumentID{plain},
+		},
 		{
 			label: "isnull false",
 			query: `["bank_sync_receipt","isnull","false"]`,
 			want:  []paperless.DocumentID{wise, qonto},
 		},
-		{label: "gt as numbers", query: `["amount","gt","150"]`, want: []paperless.DocumentID{qonto}},
-		{label: "gte as a JSON number", query: `["amount","gte",250.5]`, want: []paperless.DocumentID{qonto}},
-		{label: "lte as numbers", query: `["amount","lte","100.00"]`, want: []paperless.DocumentID{wise}},
+		{
+			label: "gt as numbers",
+			query: `["amount","gt","150"]`,
+			want:  []paperless.DocumentID{qonto},
+		},
+		{
+			label: "gte as a JSON number",
+			query: `["amount","gte",250.5]`,
+			want:  []paperless.DocumentID{qonto},
+		},
+		{
+			label: "lte as numbers",
+			query: `["amount","lte","100.00"]`,
+			want:  []paperless.DocumentID{wise},
+		},
 		{label: "lt matches nothing", query: `["amount","lt","1"]`, want: nil},
 		{label: "exact is whole", query: `["bank_sync_receipt","exact","wise"]`, want: nil},
-		{label: "a field the archive does not know matches nothing", query: `["no_such_field","exact","x"]`, want: nil},
+		{
+			label: "a field the archive does not know matches nothing",
+			query: `["no_such_field","exact","x"]`,
+			want:  nil,
+		},
 		{
 			label: "an unknown field is null on every document",
 			query: `["no_such_field","isnull","true"]`,

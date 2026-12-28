@@ -295,7 +295,11 @@ func (s *Server) routeDocuments(w http.ResponseWriter, r *http.Request) bool {
 
 		matching, ok := s.filterDocuments(r)
 		if !ok {
-			s.writeJSON(w, http.StatusBadRequest, map[string]string{detailKey: invalidCustomFieldQueryDetail})
+			s.writeJSON(
+				w,
+				http.StatusBadRequest,
+				map[string]string{detailKey: invalidCustomFieldQueryDetail},
+			)
 
 			return true
 		}
