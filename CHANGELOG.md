@@ -6,6 +6,36 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **The archive-serial-number intake surface.** Uploads can assign an ASN
+  at consumption time (`UploadRequest.ArchiveSerialNumber *uint32` — a
+  pointer because 0 is a VALID ASN, bounded by the server at
+  0..4294967295) and a storage path (`UploadRequest.StoragePathID`); both
+  ride the multipart form only when set. `Client.GetNextArchiveSerialNumber`
+  reads the server-computed next free ASN off the purpose-built
+  `/api/documents/next_asn/` route (one request; the highest ASN among live
+  documents plus one, 1 on an empty archive) — serialize your calls, racing
+  callers all get the same number. `Client.FindDocumentByArchiveSerialNumber`
+  looks up the document carrying a given ASN through the list endpoint's
+  `archive_serial_number` exact filter (unique server-side, so at most one
+  match; not-found is a false flag). Document reads surface the ASN as
+  `DocumentMeta.ArchiveSerialNumber` (the serializer's null decodes as 0).
+  PATCHes can reassign both: `UpdateDocumentRequest.StoragePathID` follows
+  the established pointer-to-zero FK-clearing contract (nil untouched,
+  explicit null clears), `UpdateDocumentRequest.ArchiveSerialNumber *uint32`
+  replaces the ASN when set (a pointer to 0 assigns ASN 0; clearing to null
+  is not offered). New error code `paperless.decode_next_asn` (Corruption)
+  for a next-ASN answer that is not a usable JSON number; the wire goldens
+  pin `"storage_path":5,"archive_serial_number":7`, the explicit-null
+  storage-path clear, and the ASN-0-sends-zero shape.
+- **The `paperlesstest` fake speaks the ASN surface** (mirroring the SDK's
+  wire shape): the document fixture, wire, PATCH handler, and upload capture
+  carry `archive_serial_number`/`storage_path`, the document list applies
+  the `archive_serial_number` exact filter (a non-numeric literal answers
+  the server's 400), and `/api/documents/next_asn/` serves max-plus-one
+  over the live documents.
+
 ## [0.5.6] - 2026-12-27
 
 ### Added
