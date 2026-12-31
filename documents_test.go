@@ -468,18 +468,18 @@ func TestUpdateDocumentSendsStoragePathAndArchiveSerialNumber(t *testing.T) {
 	}{
 		{
 			name:       "both set ride the patch",
-			storage:    ptrStoragePath(NewStoragePathID(5)),
-			asn:        ptrUint32(77),
+			storage:    new(NewStoragePathID(5)),
+			asn:        new(uint32(77)),
 			wantMember: map[string]any{"storage_path": float64(5), "archive_serial_number": float64(77)},
 		},
 		{
 			name:       "ASN zero serializes as 0, not omitted",
-			asn:        ptrUint32(0),
+			asn:        new(uint32(0)),
 			wantMember: map[string]any{"archive_serial_number": float64(0)},
 		},
 		{
 			name:       "pointer-to-zero storage path clears with explicit null",
-			storage:    ptrStoragePath(NewStoragePathID(0)),
+			storage:    new(NewStoragePathID(0)),
 			wantMember: map[string]any{"storage_path": nil},
 		},
 	}
@@ -565,10 +565,6 @@ func TestUpdateDocumentOmitsUnsetStoragePathAndASN(t *testing.T) {
 
 // ptrStoragePath and ptrUint32 address the request structs' pointer fields
 // in the table tests above.
-func ptrStoragePath(id StoragePathID) *StoragePathID { return &id }
-
-func ptrUint32(v uint32) *uint32 { return &v }
-
 func TestGetDocumentMetaCorruptBodyIsClassified(t *testing.T) {
 	t.Parallel()
 

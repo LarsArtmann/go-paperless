@@ -459,7 +459,7 @@ func TestWriteUploadMetadataFieldFailuresCarryCodedErrors(t *testing.T) {
 		},
 		{
 			name:     "archive_serial_number",
-			req:      UploadRequest{ArchiveSerialNumber: ptrUint32(12)},
+			req:      UploadRequest{ArchiveSerialNumber: new(uint32(12))},
 			wantCode: "paperless.write_archive_serial_number",
 		},
 	}
@@ -593,13 +593,13 @@ func TestUploadSendsStoragePathAndArchiveSerialNumber(t *testing.T) {
 		},
 		{
 			name:      "archive serial number rides as its decimal value",
-			asn:       ptrUint32(77),
+			asn:       new(uint32(77)),
 			wantField: "archive_serial_number",
 			wantValue: "77",
 		},
 		{
 			name:      "archive serial number 0 is sent, not omitted",
-			asn:       ptrUint32(0),
+			asn:       new(uint32(0)),
 			wantField: "archive_serial_number",
 			wantValue: "0",
 		},
