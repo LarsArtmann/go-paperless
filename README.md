@@ -13,11 +13,12 @@ pipelines are domain-coupled and stay in the consuming repos.
 
 ## Features
 
-- Upload documents (content-hash friendly metadata: tags, correspondents, document types, custom fields; uploads send `custom_fields` as a JSON object mapping field ids to values, the only valued shape Paperless-ngx accepts)
+- Upload documents (content-hash friendly metadata: tags, correspondents, document types, storage paths, custom fields, archive serial number; uploads send `custom_fields` as a JSON object mapping field ids to values, the only valued shape Paperless-ngx accepts)
 - `Ensure*` idempotent lookups: `EnsureTag`, `EnsureCorrespondent`, `EnsureDocumentType`, `EnsureCustomField`, `EnsureStoragePath` (tags self-heal legacy auto-matching; storage paths keep their existing directory template)
 - Tags: `ListTags` (id + name, for resolving document tag IDs)
 - Task polling (`GetTask`, `TaskOutcome`, `WaitForTask`) for Paperless' async consumption pipeline, including duplicate-refusal detection (`TaskOutcome.Duplicate` returns `(documentID DocumentID, inTrash bool, refused bool)` in that order)
 - Document management: `ListDocumentChecksums`, `ListDocumentMetas` (paginated), `UpdateDocument`, `DownloadDocument`, `DeleteDocument`
+- Archive serial numbers: `GetNextArchiveSerialNumber` (the server-computed next free ASN off `/api/documents/next_asn/`), `FindDocumentByArchiveSerialNumber` (the document carrying a given ASN; `DocumentMeta.ArchiveSerialNumber` reads it back)
 - Document notes: `ListDocumentNotes`, `AddDocumentNote`, `DeleteDocumentNote`
 - Share links: `CreateShareLink` (server-generated slug), `ListShareLinks`, `DeleteShareLink`
 - Saved views: `ListSavedViews`, `CreateSavedView`, `DeleteSavedView`
