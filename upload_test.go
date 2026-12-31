@@ -542,12 +542,94 @@ func TestUploadOmitsOptionalFieldsWhenZero(t *testing.T) {
 		t.Fatalf("Upload: %v", err)
 	}
 
-	for _, absent := range []string{"created", "correspondent", "document_type", "custom_fields", "title"} {
+	for _, absent := range []string{
+		"created",
+		"correspondent",
+		"document_type",
+		"custom_fields",
+		"title",
+		"storage_path",
+		"archive_serial_number",
+	} {
 		if form.Has(absent) {
 			t.Errorf(
 				"form carries %q — zero-value optional fields must be omitted, not sent empty",
 				absent,
 			)
 		}
+	}
+}
+
+// TestUploadSendsStoragePathAndArchiveSerialNumber pins the two
+// intake-flow upload fields: the storage path rides as its numeric ID
+// (zero omitted, per the omission test above) and the archive serial
+// number rides as its decimal value — including 0, which is a VALID ASN
+// (the field is a pointer precisely so 0 stays expressible).
+func TestUploadSendsStoragePathAndArchiveSerialNumber(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name          string
+		storagePathID StoragePathID
+		asn           *uint32
+		wantField     string
+		wantValue     string
+	}{
+		{
+			name:          "storage path rides as its id",
+			storagePathID: NewStoragePathID(5),
+			wantField:     "storage_path",
+			wantValue:     "5",
+		},
+		{
+			name:      "archive serial number rides as its decimal value",
+			asn:       ptrUint32(77),
+			wantField: "archive_serial_number",
+			wantValue: "77",
+		},
+		{
+			name:      "archive serial number 0 is sent, not omitted",
+			asn:       ptrUint32(0),
+			wantField: "archive_serial_number",
+			wantValue: "0",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			var form url.Values
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_ = r.ParseMultipartForm(1 << 20)
+
+				form = r.Form
+
+				w.Header().Set("Content-Type", "application/json")
+
+				_, _ = w.Write([]byte(`"task-asn"`))
+			}))
+			defer server.Close()
+
+			client, err := New(server.URL, "token")
+			if err != nil {
+				t.Fatalf("New: %v", err)
+			}
+
+			_, err = client.Upload(t.Context(), UploadRequest{
+				Filename:            "intake.pdf",
+				Content:             []byte("%PDF-1.4 intake"),
+				StoragePathID:       tt.storagePathID,
+				ArchiveSerialNumber: tt.asn,
+			})
+			if err != nil {
+				t.Fatalf("Upload: %v", err)
+			}
+
+			if got := form.Get(tt.wantField); got != tt.wantValue {
+				t.Errorf("%s = %q, want %q", tt.wantField, got, tt.wantValue)
+			}
+		})
 	}
 }
