@@ -106,6 +106,7 @@ func servedRoutes() []string {
 		"/api/documents/%d/",
 		"/api/documents/%d/download/",
 		"/api/documents/%d/notes/",
+		"/api/documents/next_asn/",
 		"/api/documents/post_document/",
 		"/api/saved_views/",
 		"/api/share_links/",
