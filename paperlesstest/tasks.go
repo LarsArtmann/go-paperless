@@ -354,6 +354,10 @@ func (s *Server) storeConsumedLocked(upload Upload) *Document {
 		//nolint:branching-flow // upload form-field wire string parsed at the boundary
 		DocumentTypeID: paperless.NewDocumentTypeID(atoiOrZero(upload.DocumentType)),
 		//nolint:branching-flow // upload form-field wire string parsed at the boundary
+		StoragePathID: paperless.NewStoragePathID(atoiOrZero(upload.StoragePath)),
+		//nolint:branching-flow // upload form-field wire string parsed at the boundary
+		ArchiveSerialNumber: atou32OrZero(upload.ArchiveSerialNumber),
+		//nolint:branching-flow // upload form-field wire string parsed at the boundary
 		CustomFields: parseCustomFieldsJSON(upload.CustomFields),
 	})
 }
@@ -483,6 +487,17 @@ func atoiOrZero(raw string) int {
 	}
 
 	return parsed
+}
+
+// atou32OrZero parses a decimal form field into an archive serial number;
+// garbage stores as 0 (the real server would reject the upload).
+func atou32OrZero(raw string) uint32 {
+	parsed, err := strconv.ParseUint(raw, 10, 32)
+	if err != nil {
+		return 0
+	}
+
+	return uint32(parsed)
 }
 
 // atoiSlice parses repeated decimal form fields into tag IDs.
