@@ -280,34 +280,32 @@ func (doc *Document) matchesSearch(query string) bool {
 // field query, which the caller answers with 400. The caller must hold
 // s.mu.
 func (s *Server) filterDocuments(r *http.Request) ([]*Document, bool) {
-	search := r.URL.Query().Get("query")
-	rawQuery := r.URL.Query().Get("custom_field_query")
-	rawASN := r.URL.Query().Get("archive_serial_number")
+	filters := parseDocumentListFilters(r)
 
-	if search == "" && rawQuery == "" && rawASN == "" {
+	if !filters.active() {
 		return s.documents, true
 	}
 
-	var query customFieldQuery
-
-	if rawQuery != "" {
-		parsed, ok := parseCustomFieldQuery(rawQuery)
+	if filters.rawQuery != "" {
+		parsed, ok := parseCustomFieldQuery(filters.rawQuery)
 		if !ok {
 			return nil, false
 		}
 
-		query = parsed
+		filters.query = parsed
 	}
 
-	asn, asnSet, ok := parseASNFilter(rawASN)
+	asn, asnSet, ok := parseASNFilter(filters.rawASN)
 	if !ok {
 		return nil, false
 	}
 
+	filters.asn, filters.asnSet = asn, asnSet
+
 	matching := make([]*Document, 0, len(s.documents))
 
 	for _, doc := range s.documents {
-		if !s.matchesListFilters(doc, search, query, rawQuery != "", asn, asnSet) {
+		if !filters.matches(s, doc) {
 			continue
 		}
 
@@ -315,6 +313,52 @@ func (s *Server) filterDocuments(r *http.Request) ([]*Document, bool) {
 	}
 
 	return matching, true
+}
+
+// documentListFilter carries the list endpoint's parsed filters: the
+// simplified search, the custom-field query (parsed from rawQuery), and
+// the exact archive-serial-number filter (asnSet when the parameter rode
+// the request).
+type documentListFilter struct {
+	search  string
+	rawQuery string
+	query   customFieldQuery
+	rawASN  string
+	asn     uint64
+	asnSet  bool
+}
+
+// active reports whether any filter parameter rode the request.
+func (f documentListFilter) active() bool {
+	return f.search != "" || f.rawQuery != "" || f.rawASN != ""
+}
+
+// parseDocumentListFilters reads the three filter parameters the fake
+// serves (the real server's full filterset is deliberately out of scope).
+func parseDocumentListFilters(r *http.Request) documentListFilter {
+	return documentListFilter{
+		search:   r.URL.Query().Get("query"),
+		rawQuery: r.URL.Query().Get("custom_field_query"),
+		rawASN:   r.URL.Query().Get("archive_serial_number"),
+	}
+}
+
+// matches says whether one document passes every active filter. The caller
+// must hold s.mu.
+func (f documentListFilter) matches(s *Server, doc *Document) bool {
+	if f.search != "" && !doc.matchesSearch(f.search) {
+		return false
+	}
+
+	if f.rawQuery != "" && !f.query.matches(doc, s.customFieldID) {
+		return false
+	}
+
+	if f.asnSet && uint64(doc.ArchiveSerialNumber) != f.asn {
+		return false
+	}
+
+	return true
 }
 
 // parseASNFilter parses the list endpoint's archive_serial_number query
@@ -336,27 +380,17 @@ func parseASNFilter(rawASN string) (uint64, bool, bool) {
 	return parsed, true, true
 }
 
-// matchesListFilters says whether one document passes every active list
-// filter: the simplified search, the custom-field query (active when
-// hasQuery), and the exact archive-serial-number filter (active when
-// asnSet). The caller must hold s.mu.
-func (s *Server) matchesListFilters(
-	doc *Document,
-	search string,
-	query customFieldQuery,
-	hasQuery bool,
-	asn uint64,
-	asnSet bool,
-) bool {
-	if search != "" && !doc.matchesSearch(search) {
+// matchesListFilters is folded into documentListFilter.matches above.
+func (f documentListFilter) matches2(s *Server, doc *Document) bool {
+	if f.search != "" && !doc.matchesSearch(f.search) {
 		return false
 	}
 
-	if hasQuery && !query.matches(doc, s.customFieldID) {
+	if f.rawQuery != "" && !f.query.matches(doc, s.customFieldID) {
 		return false
 	}
 
-	if asnSet && uint64(doc.ArchiveSerialNumber) != asn {
+	if f.asnSet && uint64(doc.ArchiveSerialNumber) != f.asn {
 		return false
 	}
 
