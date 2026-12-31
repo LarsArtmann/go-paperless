@@ -37,6 +37,14 @@ type UploadRequest struct {
 	// DocumentTypeID is the Paperless-ngx document type (e.g. "Email")
 	// applied on consumption. Zero leaves the type unset.
 	DocumentTypeID DocumentTypeID
+	// StoragePathID is the Paperless-ngx storage path the consumed document
+	// is filed into. Zero leaves the path unset.
+	StoragePathID StoragePathID
+	// ArchiveSerialNumber is the physical-archive position assigned on
+	// consumption. A pointer because 0 is a VALID archive serial number
+	// (Paperless-ngx bounds it at 0..4294967295): nil leaves the field
+	// unset, a pointer to 0 assigns ASN 0.
+	ArchiveSerialNumber *uint32
 	// CustomFields are custom-field values applied on consumption, e.g. the
 	// provenance field carrying the Gmail message ID. Nil leaves them unset.
 	CustomFields []CustomFieldValue
