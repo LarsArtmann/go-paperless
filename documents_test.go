@@ -257,6 +257,15 @@ func TestGetDocumentMetaMatchesListConversion(t *testing.T) {
 		t.Errorf("GetDocumentMeta = %+v, want the list's conversion %+v", got, want[0])
 	}
 
+	assertGoldenDocumentFields(t, got)
+}
+
+// assertGoldenDocumentFields pins the individual conversions of the golden
+// payload (split out of TestGetDocumentMetaMatchesListConversion to keep
+// the test under the complexity gate).
+func assertGoldenDocumentFields(t *testing.T, got DocumentMeta) {
+	t.Helper()
+
 	if got.ID.Get() != 42 || got.Title != "Golden" || got.Correspondent.Get() != 7 {
 		t.Errorf("identity fields = %+v", got)
 	}
