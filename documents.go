@@ -145,6 +145,10 @@ type documentMetaPayload struct {
 	// serialization (list and detail alike — DocumentSerializer serves
 	// effective_content, "" when the document has none).
 	Content string `json:"content"`
+	// ArchiveSerialNumber is the physical-archive position. The serializer
+	// serves null for a document without one; the jsonv2 `null` option maps
+	// that null to 0 ("no ASN"), exactly like the null correspondent.
+	ArchiveSerialNumber uint32 `json:"archive_serial_number,null"`
 }
 
 // documentVersionPayload mirrors one entry of Paperless-ngx's document
