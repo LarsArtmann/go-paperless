@@ -68,9 +68,9 @@ const (
 	// The intake flow's archive-serial-number members: the storage path
 	// rides as the FK number next to the ASN, and the storage path ALSO
 	// clears through a pointer-to-zero explicit null (the FK contract).
-	goldenStoragePathASNPatchBody    = `{"storage_path":5,"archive_serial_number":7}`
-	goldenStoragePathClearPatchBody  = `{"storage_path":null}`
-	goldenASNZeroPatchBody           = `{"archive_serial_number":0}`
+	goldenStoragePathASNPatchBody   = `{"storage_path":5,"archive_serial_number":7}`
+	goldenStoragePathClearPatchBody = `{"storage_path":null}`
+	goldenASNZeroPatchBody          = `{"archive_serial_number":0}`
 )
 
 func TestGoldenNamedCreateBodySendsNullID(t *testing.T) {
