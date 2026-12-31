@@ -514,3 +514,76 @@ func (c *Client) DownloadDocument(ctx context.Context, documentID DocumentID) ([
 
 	return raw, nil
 }
+
+// GetNextArchiveSerialNumber returns the next unused archive serial number
+// off the server's purpose-built route (GET /api/documents/next_asn/,
+// paperless-ngx 2.15+): one request, the server computes the highest ASN in
+// use among its live documents plus one (1 when none is in use) and answers
+// it as a bare JSON number. The intake flow uses it to hand each consumed
+// document its physical-archive position; callers that need an ASN for an
+// upload assign it BEFORE uploading (UploadRequest.ArchiveSerialNumber), so
+// a call must be serialized across concurrent uploads — the server answers
+// the same number to racing callers and Paperless-ngx rejects a duplicate
+// ASN with a 400.
+func (c *Client) GetNextArchiveSerialNumber(ctx context.Context) (uint32, error) {
+	raw, err := c.doRequest(ctx, http.MethodGet, pathDocumentNextASN, "", nil, "")
+	if err != nil {
+		return 0, fmt.Errorf(
+			"get next archive serial number: %w",
+			err,
+		) //nolint:erraudit // keeps inner code+family
+	}
+
+	var next uint32
+	if unmarshalErr := json.Unmarshal(raw, &next); unmarshalErr != nil {
+		return 0, errorfamily.WrapCorruption(
+			unmarshalErr,
+			"paperless.decode_next_asn",
+			"could not decode the next archive serial number",
+		).WithContext("body", string(raw))
+	}
+
+	return next, nil
+}
+
+// FindDocumentByArchiveSerialNumber looks up the document carrying the given
+// archive serial number WITHOUT creating anything (GET /api/documents/ with
+// the server's archive_serial_number exact filter, paperless-ngx 2.15+).
+// found is false when no document carries the ASN. The server holds ASNs
+// unique across live documents, so at most one document matches; a malformed
+// answer classifies as the existing paperless.decode_documents corruption.
+func (c *Client) FindDocumentByArchiveSerialNumber(
+	ctx context.Context,
+	serial uint32,
+) (DocumentMeta, bool, error) {
+	query := url.Values{}
+	query.Set("archive_serial_number", strconv.FormatUint(uint64(serial), 10))
+	query.Set("page_size", "1")
+
+	raw, reqErr := c.doRequest(ctx, http.MethodGet, pathDocuments, query.Encode(), nil, "")
+	if reqErr != nil {
+		return DocumentMeta{}, false, fmt.Errorf(
+			"find document with archive serial number %d: %w",
+			serial,
+			reqErr,
+		) //nolint:erraudit // keeps inner code+family
+	}
+
+	list := struct {
+		Results []documentMetaPayload `json:"results"`
+	}{}
+
+	if unmarshalErr := json.Unmarshal(raw, &list); unmarshalErr != nil {
+		return DocumentMeta{}, false, errorfamily.WrapCorruption(
+			unmarshalErr,
+			"paperless.decode_documents",
+			"could not decode archive-serial-number search result",
+		).WithContext("archive_serial_number", strconv.FormatUint(uint64(serial), 10))
+	}
+
+	if len(list.Results) == 0 {
+		return DocumentMeta{}, false, nil
+	}
+
+	return documentMetaFromPayload(list.Results[0]), true, nil
+}
