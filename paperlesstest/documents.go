@@ -194,14 +194,15 @@ type versionWire struct {
 // checksum shape. The caller must hold s.mu.
 func (s *Server) documentWireFor(doc *Document) documentWire {
 	wire := documentWire{
-		ID:            doc.ID,
-		Title:         doc.Title,
-		Correspondent: doc.Correspondent,
-		Created:       doc.Created.Format(time.RFC3339),
-		Tags:          doc.TagIDs,
-		DocumentType:  doc.DocumentTypeID,
-		CustomFields:  doc.CustomFields,
-		Content:       doc.Text,
+		ID:                  doc.ID,
+		Title:               doc.Title,
+		Correspondent:       doc.Correspondent,
+		Created:             doc.Created.Format(time.RFC3339),
+		Tags:                doc.TagIDs,
+		DocumentType:        doc.DocumentTypeID,
+		CustomFields:        doc.CustomFields,
+		Content:             doc.Text,
+		ArchiveSerialNumber: doc.ArchiveSerialNumber,
 	}
 
 	if wire.Tags == nil {
@@ -292,9 +293,23 @@ func (s *Server) writePage(
 	})
 }
 
-// routeDocuments serves the document list and document detail endpoints.
-// It reports whether the request matched one of the document routes.
+// routeDocuments serves the document list, the next-ASN route, and the
+// document detail endpoints. It reports whether the request matched one of
+// the document routes.
 func (s *Server) routeDocuments(w http.ResponseWriter, r *http.Request) bool {
+	if r.URL.Path == "/api/documents/next_asn/" {
+		if s.rejectWrongMethod(w, r, http.MethodGet) {
+			return true
+		}
+
+		s.mu.Lock()
+		defer s.mu.Unlock()
+
+		s.writeJSON(w, http.StatusOK, s.nextArchiveSerialNumberLocked())
+
+		return true
+	}
+
 	if r.URL.Path == "/api/documents/" {
 		if s.rejectWrongMethod(w, r, http.MethodGet) {
 			return true
@@ -326,6 +341,22 @@ func (s *Server) routeDocuments(w http.ResponseWriter, r *http.Request) bool {
 	}
 
 	return false
+}
+
+// nextArchiveSerialNumberLocked computes the next ASN the real server's
+// next_asn route answers: the highest archive serial number among the
+// stored (non-deleted) documents plus one, 1 when none is in use. The
+// caller must hold s.mu.
+func (s *Server) nextArchiveSerialNumberLocked() uint32 {
+	var highest uint32
+
+	for _, doc := range s.documents {
+		if doc.ArchiveSerialNumber > highest {
+			highest = doc.ArchiveSerialNumber
+		}
+	}
+
+	return highest + 1
 }
 
 // DocumentPatch records one PATCH a test made against a document detail
