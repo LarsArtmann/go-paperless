@@ -208,6 +208,9 @@ type DocumentMeta struct {
 	// Content is the document's OCR text as served (effective_content in
 	// paperless-ngx: the current version's text, "" when not OCR'd).
 	Content string
+	// ArchiveSerialNumber is the document's physical-archive position
+	// (0 = none; Paperless-ngx serves null for a document without one).
+	ArchiveSerialNumber uint32
 }
 
 // ListDocumentMetas returns id, title, correspondent, created date, tags,
