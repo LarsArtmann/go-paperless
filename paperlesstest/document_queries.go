@@ -301,8 +301,8 @@ func (s *Server) filterDocuments(r *http.Request) ([]*Document, bool) {
 
 	// archive_serial_number: the server's INT_KWARGS filter family; the
 	// exact lookup the SDK's FindDocumentByArchiveSerialNumber sends. An
-	// unparseable literal is rejected by the route before filtering
-	// reaches here, so garbage simply matches nothing.
+	// unparseable literal is rejected by the route before filtering reaches
+	// here, so garbage simply matches nothing.
 	var asn uint64
 
 	var asnSet bool
@@ -310,8 +310,6 @@ func (s *Server) filterDocuments(r *http.Request) ([]*Document, bool) {
 	if rawASN != "" {
 		parsed, err := strconv.ParseUint(rawASN, 10, 64)
 		if err != nil {
-			// The real server 400s a non-numeric ASN filter (invalid literal
-			// for int); the caller answers the same status.
 			return nil, false
 		}
 
