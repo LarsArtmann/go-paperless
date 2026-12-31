@@ -29,6 +29,11 @@ type Upload struct {
 	Correspondent string
 	// DocumentType is the raw "document_type" form field ("" when not sent).
 	DocumentType string
+	// StoragePath is the raw "storage_path" form field ("" when not sent).
+	StoragePath string
+	// ArchiveSerialNumber is the raw "archive_serial_number" form field
+	// ("" when not sent).
+	ArchiveSerialNumber string
 	// Tags are the raw "tags" form field values, one entry per repeated field.
 	Tags []string
 	// CustomFields is the raw "custom_fields" form field: a JSON list of
@@ -242,14 +247,16 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	upload := Upload{
-		Filename:      header.Filename,
-		Content:       content,
-		Title:         r.FormValue("title"),
-		Created:       r.FormValue("created"),
-		Correspondent: r.FormValue("correspondent"),
-		DocumentType:  r.FormValue("document_type"),
-		Tags:          r.MultipartForm.Value["tags"],
-		CustomFields:  customFields,
+		Filename:            header.Filename,
+		Content:             content,
+		Title:               r.FormValue("title"),
+		Created:             r.FormValue("created"),
+		Correspondent:       r.FormValue("correspondent"),
+		DocumentType:        r.FormValue("document_type"),
+		StoragePath:         r.FormValue("storage_path"),
+		ArchiveSerialNumber: r.FormValue("archive_serial_number"),
+		Tags:                r.MultipartForm.Value["tags"],
+		CustomFields:        customFields,
 	}
 
 	s.mu.Lock()
