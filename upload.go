@@ -177,6 +177,32 @@ func writeUploadMetadata(writer *multipart.Writer, req UploadRequest) error {
 		}
 	}
 
+	if !req.StoragePathID.IsZero() {
+		if err := writer.WriteField(
+			"storage_path",
+			strconv.Itoa(req.StoragePathID.Get()),
+		); err != nil {
+			return errorfamily.WrapInfrastructure(
+				err,
+				"paperless.write_storage_path",
+				"could not write storage_path field",
+			)
+		}
+	}
+
+	if req.ArchiveSerialNumber != nil {
+		if err := writer.WriteField(
+			"archive_serial_number",
+			strconv.FormatUint(uint64(*req.ArchiveSerialNumber), 10),
+		); err != nil {
+			return errorfamily.WrapInfrastructure(
+				err,
+				"paperless.write_archive_serial_number",
+				"could not write archive_serial_number field",
+			)
+		}
+	}
+
 	return writeCustomFieldsField(writer, req.CustomFields)
 }
 
