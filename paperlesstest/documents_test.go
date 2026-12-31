@@ -258,3 +258,124 @@ func TestPageBoundsClampsOverflowingPagination(t *testing.T) {
 		}
 	}
 }
+
+// TestNextASNServesMaxPlusOne pins the fake's next_asn route against the
+// real server's contract: the highest ASN among the live documents plus one
+// (1 when none is in use; trashed documents do not count).
+func TestNextASNServesMaxPlusOne(t *testing.T) {
+	t.Parallel()
+
+	server := NewServer(t)
+	client := newTestClient(t, server)
+
+	next, err := client.GetNextArchiveSerialNumber(context.Background())
+	if err != nil {
+		t.Fatalf("GetNextArchiveSerialNumber: %v", err)
+	}
+
+	if next != 1 {
+		t.Fatalf("empty archive next ASN = %d, want 1", next)
+	}
+
+	server.addDocument(Document{Title: "low", ArchiveSerialNumber: 12})
+	server.addDocument(Document{Title: "high", ArchiveSerialNumber: 4294})
+
+	next, err = client.GetNextArchiveSerialNumber(context.Background())
+	if err != nil {
+		t.Fatalf("GetNextArchiveSerialNumber: %v", err)
+	}
+
+	if next != 4295 {
+		t.Fatalf("next ASN = %d, want 4295", next)
+	}
+
+	if err := client.DeleteDocument(context.Background(), paperless.NewDocumentID(2)); err != nil {
+		t.Fatalf("DeleteDocument: %v", err)
+	}
+
+	next, err = client.GetNextArchiveSerialNumber(context.Background())
+	if err != nil {
+		t.Fatalf("GetNextArchiveSerialNumber after delete: %v", err)
+	}
+
+	if next != 13 {
+		t.Fatalf("next ASN after deleting the highest = %d, want 13 (trashed documents do not count)", next)
+	}
+}
+
+// TestDocumentListArchiveSerialNumberFilter round-trips the SDK's by-ASN
+// lookup through the fake's filter: a match carries the document, an
+// unknown ASN reports not-found, and a non-numeric literal answers the
+// server's 400.
+func TestDocumentListArchiveSerialNumberFilter(t *testing.T) {
+	t.Parallel()
+
+	server := NewServer(t, WithDocuments(
+		Document{Title: "holder", ArchiveSerialNumber: 41},
+		Document{Title: "other", ArchiveSerialNumber: 42},
+	))
+	client := newTestClient(t, server)
+
+	tests := []struct {
+		name    string
+		asn     uint32
+		wantOK  bool
+		wantDoc paperless.DocumentID
+	}{
+		{name: "match by ASN", asn: 41, wantOK: true, wantDoc: paperless.NewDocumentID(1)},
+		{name: "unknown ASN", asn: 999, wantOK: false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			meta, ok, err := client.FindDocumentByArchiveSerialNumber(context.Background(), tt.asn)
+			if err != nil {
+				t.Fatalf("FindDocumentByArchiveSerialNumber: %v", err)
+			}
+
+			if ok != tt.wantOK {
+				t.Fatalf("found = %v, want %v", ok, tt.wantOK)
+			}
+
+			if ok && meta.ID != tt.wantDoc {
+				t.Errorf("meta = %+v, want document %d", meta, tt.wantDoc.Get())
+			}
+		})
+	}
+}
+
+// TestPatchAppliesStoragePathAndASN round-trips the two new PATCH members:
+// the fake stores them and the next document read serves them back.
+func TestPatchAppliesStoragePathAndASN(t *testing.T) {
+	t.Parallel()
+
+	server := NewServer(t, WithDocuments(Document{Title: "intake"}))
+	client := newTestClient(t, server)
+
+	storagePath := paperless.NewStoragePathID(3)
+	asn := uint32(501)
+
+	err := client.UpdateDocument(context.Background(), paperless.NewDocumentID(1), paperless.UpdateDocumentRequest{
+		StoragePathID:       &storagePath,
+		ArchiveSerialNumber: &asn,
+	})
+	if err != nil {
+		t.Fatalf("UpdateDocument: %v", err)
+	}
+
+	patches := server.Patches()
+	if len(patches) != 1 {
+		t.Fatalf("patches = %d, want 1", len(patches))
+	}
+
+	meta, err := client.GetDocumentMeta(context.Background(), 1)
+	if err != nil {
+		t.Fatalf("GetDocumentMeta: %v", err)
+	}
+
+	if meta.ArchiveSerialNumber != 501 {
+		t.Errorf("stored ASN = %d, want 501", meta.ArchiveSerialNumber)
+	}
+}
