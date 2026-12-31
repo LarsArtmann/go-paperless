@@ -292,7 +292,7 @@ func (s *Server) filterDocuments(r *http.Request) ([]*Document, bool) {
 			return nil, false
 		}
 
-		filters.query = parsed
+		filters.fieldQuery = parsed
 	}
 
 	asn, asnSet, ok := parseASNFilter(filters.rawASN)
@@ -316,28 +316,28 @@ func (s *Server) filterDocuments(r *http.Request) ([]*Document, bool) {
 }
 
 // documentListFilter carries the list endpoint's parsed filters: the
-// simplified search, the custom-field query (parsed from rawQuery), and
-// the exact archive-serial-number filter (asnSet when the parameter rode
-// the request).
+// search text (the server's `query` parameter), the custom-field query
+// (parsed from rawQuery), and the exact archive-serial-number filter
+// (asnSet when the parameter rode the request).
 type documentListFilter struct {
-	search   string
-	rawQuery string
-	query    customFieldQuery
-	rawASN   string
-	asn      uint64
-	asnSet   bool
+	query      string
+	rawQuery   string
+	fieldQuery customFieldQuery
+	rawASN     string
+	asn        uint64
+	asnSet     bool
 }
 
 // active reports whether any filter parameter rode the request.
 func (f documentListFilter) active() bool {
-	return f.search != "" || f.rawQuery != "" || f.rawASN != ""
+	return f.query != "" || f.rawQuery != "" || f.rawASN != ""
 }
 
 // parseDocumentListFilters reads the three filter parameters the fake
 // serves (the real server's full filterset is deliberately out of scope).
 func parseDocumentListFilters(r *http.Request) documentListFilter {
 	return documentListFilter{
-		search:   r.URL.Query().Get("query"),
+		query:    r.URL.Query().Get("query"),
 		rawQuery: r.URL.Query().Get("custom_field_query"),
 		rawASN:   r.URL.Query().Get("archive_serial_number"),
 	}
@@ -346,11 +346,11 @@ func parseDocumentListFilters(r *http.Request) documentListFilter {
 // matches says whether one document passes every active filter. The caller
 // must hold s.mu.
 func (f documentListFilter) matches(s *Server, doc *Document) bool {
-	if f.search != "" && !doc.matchesSearch(f.search) {
+	if f.query != "" && !doc.matchesSearch(f.query) {
 		return false
 	}
 
-	if f.rawQuery != "" && !f.query.matches(doc, s.customFieldID) {
+	if f.rawQuery != "" && !f.fieldQuery.matches(doc, s.customFieldID) {
 		return false
 	}
 
