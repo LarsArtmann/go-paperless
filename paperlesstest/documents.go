@@ -404,7 +404,7 @@ type documentUpdateWire struct {
 	// ArchiveSerialNumber applies only when the patch carries it; 0 is a
 	// valid ASN (the wire number 0 decodes as a pointer to 0, distinct
 	// from the nil "not sent" state).
-	ArchiveSerialNumber *uint32           `json:"archive_serial_number"`
+	ArchiveSerialNumber *uint32            `json:"archive_serial_number"`
 	CustomFields        []CustomFieldValue `json:"custom_fields"`
 }
 
