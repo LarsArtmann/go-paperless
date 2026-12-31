@@ -51,6 +51,12 @@ type Document struct {
 	TagIDs []paperless.TagID
 	// DocumentTypeID is the assigned document type ID (zero = none).
 	DocumentTypeID paperless.DocumentTypeID
+	// StoragePathID is the assigned storage path ID (zero = none).
+	StoragePathID paperless.StoragePathID
+	// ArchiveSerialNumber is the document's physical-archive position
+	// (0 = none; the real serializer serves null for those, the fake
+	// serves the number).
+	ArchiveSerialNumber uint32
 	// CustomFields are the assigned custom-field values.
 	CustomFields []CustomFieldValue
 }
@@ -165,6 +171,10 @@ type documentWire struct {
 	// Content is the OCR text the real serializer always serves
 	// (effective_content; empty string for un-OCR'd documents).
 	Content string `json:"content"`
+	// ArchiveSerialNumber mirrors the serializer's ASN (the real server
+	// serves null when unset; the fake's uint32 fixture always serves a
+	// number, which the SDK's null-tolerant decode reads the same way).
+	ArchiveSerialNumber uint32 `json:"archive_serial_number"`
 	// Checksum is the flat legacy checksum field; omitted in the versions[]
 	// shape (paperless-ngx 3.x removed it from the serializer).
 	Checksum string `json:"checksum,omitempty"`
