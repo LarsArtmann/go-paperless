@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"reflect"
 	"strings"
 	"sync"
@@ -140,12 +141,13 @@ func TestListDocumentMetasReturnsFields(t *testing.T) {
 
 		_, _ = w.Write([]byte(`{"count":2,"results":[` +
 			// Legacy shape: flat top-level checksum (paperless-ngx 2.x).
-			`{"id":1,"title":"Statement","correspondent":5,"created":"2026-09-03T00:00:00Z","tags":[1],"checksum":"abc"},` +
+			`{"id":1,"title":"Statement","correspondent":5,"created":"2026-09-03T00:00:00Z","tags":[1],"checksum":"abc","archive_serial_number":12},` +
 			// 3.x shape: checksum only inside versions[] (root wins), plus
-			// custom fields that must round-trip into the public shape.
+			// custom fields that must round-trip into the public shape. The
+			// null ASN is the serializer's unset shape and decodes as 0.
 			`{"id":2,"title":"Other","correspondent":null,"created":"2026-09-04T00:00:00Z","tags":[],` +
 			`"versions":[{"id":2,"checksum":"def","is_root":true},{"id":1,"checksum":"older","is_root":false}],` +
-			`"custom_fields":[{"field":4,"value":"msg-9"}]}]}`))
+			`"custom_fields":[{"field":4,"value":"msg-9"}],"archive_serial_number":null}]}`))
 	}))
 	defer server.Close()
 
@@ -169,6 +171,10 @@ func TestListDocumentMetasReturnsFields(t *testing.T) {
 		t.Errorf("first meta = %+v", first)
 	}
 
+	if first.ArchiveSerialNumber != 12 {
+		t.Errorf("first archive serial number = %d, want 12", first.ArchiveSerialNumber)
+	}
+
 	if len(first.TagIDs) != 1 || first.TagIDs[0].Get() != 1 {
 		t.Errorf("first tags = %v", first.TagIDs)
 	}
@@ -176,6 +182,10 @@ func TestListDocumentMetasReturnsFields(t *testing.T) {
 	second := metas[1]
 	if second.Correspondent.Get() != 0 {
 		t.Errorf("null correspondent should decode as 0, got %d", second.Correspondent)
+	}
+
+	if second.ArchiveSerialNumber != 0 {
+		t.Errorf("null archive serial number should decode as 0, got %d", second.ArchiveSerialNumber)
 	}
 
 	if second.Checksum != "def" {
@@ -199,12 +209,12 @@ func TestGetDocumentMetaMatchesListConversion(t *testing.T) {
 	// One document served identically by the detail route and by the list,
 	// carrying every field the conversion owns (title, correspondent,
 	// document type, tags, both checksum shapes via versions, custom
-	// fields, content).
+	// fields, content, archive serial number).
 	payload := `{` +
 		`"id":42,"title":"Golden","correspondent":7,"created":"2026-09-03T00:00:00Z",` +
 		`"document_type":5,"tags":[3,9],` +
 		`"versions":[{"id":42,"checksum":"sha-root","is_root":true},{"id":41,"checksum":"sha-old","is_root":false}],` +
-		`"custom_fields":[{"field":4,"value":"msg-9"}],"content":"OCR text"}`
+		`"custom_fields":[{"field":4,"value":"msg-9"}],"content":"OCR text","archive_serial_number":17}`
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -271,7 +281,284 @@ func TestGetDocumentMetaMatchesListConversion(t *testing.T) {
 	if got.Content != "OCR text" {
 		t.Errorf("content = %q, want OCR text", got.Content)
 	}
+
+	if got.ArchiveSerialNumber != 17 {
+		t.Errorf("archive serial number = %d, want 17", got.ArchiveSerialNumber)
+	}
 }
+
+// The archive-serial-number intake surface: the next-ASN read (one request
+// against the server's purpose-built route), the by-ASN lookup (the list
+// filter the server has served since 2.15), and the two PATCH members that
+// assign them.
+
+func TestGetNextArchiveSerialNumber(t *testing.T) {
+	t.Parallel()
+
+	var (
+		gotMethod string
+		gotPath   string
+	)
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotMethod = r.Method
+		gotPath = r.URL.Path
+
+		if r.URL.RawQuery != "" {
+			t.Errorf("next-ASN request carried a query string: %q", r.URL.RawQuery)
+		}
+
+		_, _ = w.Write([]byte(`123`))
+	}))
+	defer server.Close()
+
+	client, err := New(server.URL, "token")
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+
+	next, err := client.GetNextArchiveSerialNumber(t.Context())
+	if err != nil {
+		t.Fatalf("GetNextArchiveSerialNumber: %v", err)
+	}
+
+	if next != 123 {
+		t.Errorf("next ASN = %d, want 123", next)
+	}
+
+	if gotMethod != http.MethodGet || gotPath != "/api/documents/next_asn/" {
+		t.Errorf("request = %s %s, want GET /api/documents/next_asn/", gotMethod, gotPath)
+	}
+}
+
+func TestGetNextArchiveSerialNumberErrorClassification(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name       string
+		status     int
+		body       string
+		wantCode   string
+		wantFamily errorfamily.Family
+	}{
+		{
+			name:       "garbage body is corruption",
+			status:     http.StatusOK,
+			body:       `"not-a-number"`,
+			wantCode:   "paperless.decode_next_asn",
+			wantFamily: errorfamily.Corruption,
+		},
+		{
+			name:       "server error keeps the transport classification",
+			status:     http.StatusInternalServerError,
+			body:       ``,
+			wantCode:   "paperless.server_error",
+			wantFamily: errorfamily.Transient,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			server := httptest.NewServer(
+				http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+					if tt.body != "" {
+						_, _ = w.Write([]byte(tt.body))
+					}
+
+					w.WriteHeader(tt.status)
+				}),
+			)
+			defer server.Close()
+
+			client, err := New(server.URL, "token")
+			if err != nil {
+				t.Fatalf("New: %v", err)
+			}
+
+			_, err = client.GetNextArchiveSerialNumber(t.Context())
+			if err == nil {
+				t.Fatal("expected a classified error")
+			}
+
+			familyErr, ok := errors.AsType[*errorfamily.Error](err)
+			if !ok {
+				t.Fatalf("error is not a classified error: %v", err)
+			}
+
+			if familyErr.ErrorCode() != tt.wantCode {
+				t.Errorf("code = %q, want %q", familyErr.ErrorCode(), tt.wantCode)
+			}
+
+			if familyErr.ErrorFamily() != tt.wantFamily {
+				t.Errorf("family = %v, want %v", familyErr.ErrorFamily(), tt.wantFamily)
+			}
+		})
+	}
+}
+
+func TestFindDocumentByArchiveSerialNumber(t *testing.T) {
+	t.Parallel()
+
+	const payload = `{"count":1,"results":[` +
+		`{"id":7,"title":"ASN holder","correspondent":null,"created":"2026-09-03T00:00:00Z","tags":[],` +
+		`"checksum":"abc","archive_serial_number":41}]}`
+
+	var gotQuery url.Values
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotQuery = r.URL.Query()
+
+		if gotQuery.Get("archive_serial_number") == "41" {
+			_, _ = w.Write([]byte(payload))
+
+			return
+		}
+
+		_, _ = w.Write([]byte(`{"count":0,"results":[]}`))
+	}))
+	defer server.Close()
+
+	client, err := New(server.URL, "token")
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+
+	found, foundOK, err := client.FindDocumentByArchiveSerialNumber(t.Context(), 41)
+	if err != nil {
+		t.Fatalf("FindDocumentByArchiveSerialNumber: %v", err)
+	}
+
+	if gotQuery.Get("archive_serial_number") != "41" || gotQuery.Get("page_size") != "1" {
+		t.Errorf("query = %v, want archive_serial_number=41 with page_size=1", gotQuery)
+	}
+
+	if !foundOK || found.ID.Get() != 7 || found.Title != "ASN holder" || found.ArchiveSerialNumber != 41 {
+		t.Errorf("found = %+v, ok = %v", found, foundOK)
+	}
+
+	missing, missingOK, err := client.FindDocumentByArchiveSerialNumber(t.Context(), 999)
+	if err != nil {
+		t.Fatalf("FindDocumentByArchiveSerialNumber(missing): %v", err)
+	}
+
+	if missingOK || missing.ID.Get() != 0 {
+		t.Errorf("missing ASN 999 reported found (%v, %+v)", missingOK, missing)
+	}
+}
+
+func TestUpdateDocumentSendsStoragePathAndArchiveSerialNumber(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name       string
+		storage    *StoragePathID
+		asn        *uint32
+		wantMember map[string]any
+	}{
+		{
+			name:       "both set ride the patch",
+			storage:    ptrStoragePath(NewStoragePathID(5)),
+			asn:        ptrUint32(77),
+			wantMember: map[string]any{"storage_path": float64(5), "archive_serial_number": float64(77)},
+		},
+		{
+			name:       "ASN zero serializes as 0, not omitted",
+			asn:        ptrUint32(0),
+			wantMember: map[string]any{"archive_serial_number": float64(0)},
+		},
+		{
+			name:       "pointer-to-zero storage path clears with explicit null",
+			storage:    ptrStoragePath(NewStoragePathID(0)),
+			wantMember: map[string]any{"storage_path": nil},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			var gotBody map[string]any
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				body, _ := io.ReadAll(r.Body)
+				_ = json.Unmarshal(body, &gotBody)
+
+				w.WriteHeader(http.StatusOK)
+				_, _ = w.Write([]byte(`{}`))
+			}))
+			defer server.Close()
+
+			client, err := New(server.URL, "token")
+			if err != nil {
+				t.Fatalf("New: %v", err)
+			}
+
+			err = client.UpdateDocument(t.Context(), NewDocumentID(42), UpdateDocumentRequest{
+				StoragePathID:       tt.storage,
+				ArchiveSerialNumber: tt.asn,
+			})
+			if err != nil {
+				t.Fatalf("UpdateDocument: %v", err)
+			}
+
+			for key, want := range tt.wantMember {
+				got, ok := gotBody[key]
+				if !ok {
+					t.Errorf("member %q missing from the patch body: %v", key, gotBody)
+
+					continue
+				}
+
+				if !reflect.DeepEqual(got, want) {
+					t.Errorf("%s = %v, want %v", key, got, want)
+				}
+			}
+		})
+	}
+}
+
+func TestUpdateDocumentOmitsUnsetStoragePathAndASN(t *testing.T) {
+	t.Parallel()
+
+	var gotBody map[string]any
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(body, &gotBody)
+
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer server.Close()
+
+	client, err := New(server.URL, "token")
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+
+	title := "Retitled"
+
+	err = client.UpdateDocument(t.Context(), NewDocumentID(42), UpdateDocumentRequest{
+		Title: &title,
+	})
+	if err != nil {
+		t.Fatalf("UpdateDocument: %v", err)
+	}
+
+	for _, member := range []string{"storage_path", "archive_serial_number"} {
+		if _, present := gotBody[member]; present {
+			t.Errorf("unset %s rode the patch body: %v", member, gotBody)
+		}
+	}
+}
+
+// ptrStoragePath and ptrUint32 address the request structs' pointer fields
+// in the table tests above.
+func ptrStoragePath(id StoragePathID) *StoragePathID { return &id }
+
+func ptrUint32(v uint32) *uint32 { return &v }
 
 func TestGetDocumentMetaCorruptBodyIsClassified(t *testing.T) {
 	t.Parallel()
