@@ -8,6 +8,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- Nothing yet.
+
+### Fixed
+
+- Nothing yet.
+
+## [0.6.0] - 2026-12-31
+
+### Added
+
 - **The archive-serial-number intake surface.** Uploads can assign an ASN
   at consumption time (`UploadRequest.ArchiveSerialNumber *uint32` — a
   pointer because 0 is a VALID ASN, bounded by the server at
@@ -730,6 +740,8 @@ error-code catalog, and supply-chain/tooling cleanup.
 - Typed errors via `github.com/larsartmann/go-error-family`
 - httptest-based test suite, green under `-race`
 
+[0.6.0]: https://github.com/LarsArtmann/go-paperless/releases/tag/v0.6.0
+[0.5.6]: https://github.com/LarsArtmann/go-paperless/releases/tag/v0.5.6
 [0.5.5]: https://github.com/LarsArtmann/go-paperless/releases/tag/v0.5.5
 [0.4.2]: https://github.com/LarsArtmann/go-paperless/releases/tag/v0.4.2
 [0.4.1]: https://github.com/LarsArtmann/go-paperless/releases/tag/v0.4.1
