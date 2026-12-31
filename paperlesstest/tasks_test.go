@@ -410,3 +410,48 @@ func postRawUpload(tb testing.TB, server *Server, customFields string) *http.Res
 
 	return response
 }
+
+// TestUploadAppliesStoragePathAndASN pins the intake flow's two newer
+// upload fields end to end: the SDK's StoragePathID and ArchiveSerialNumber
+// form fields are captured verbatim, and the consumed document carries both
+// (the ASN readable back off the document serializer).
+func TestUploadAppliesStoragePathAndASN(t *testing.T) {
+	t.Parallel()
+
+	server := NewServer(t)
+	client := newTestClient(t, server)
+
+	asn := uint32(77)
+
+	taskID, err := client.Upload(context.Background(), paperless.UploadRequest{
+		Filename:            "receipt.pdf",
+		Content:             []byte("%PDF-receipt"),
+		StoragePathID:       paperless.NewStoragePathID(5),
+		ArchiveSerialNumber: &asn,
+	})
+	if err != nil {
+		t.Fatalf("Upload: %v", err)
+	}
+
+	if _, err := client.WaitForTask(context.Background(), taskID, time.Millisecond); err != nil {
+		t.Fatalf("WaitForTask: %v", err)
+	}
+
+	upload := server.Uploads()[0]
+	if upload.StoragePath != "5" || upload.ArchiveSerialNumber != "77" {
+		t.Errorf(
+			"captured fields = storage_path %q archive_serial_number %q, want 5/77",
+			upload.StoragePath,
+			upload.ArchiveSerialNumber,
+		)
+	}
+
+	meta, err := client.GetDocumentMeta(context.Background(), 1)
+	if err != nil {
+		t.Fatalf("GetDocumentMeta: %v", err)
+	}
+
+	if meta.ArchiveSerialNumber != 77 {
+		t.Errorf("stored ASN = %d, want 77", meta.ArchiveSerialNumber)
+	}
+}
