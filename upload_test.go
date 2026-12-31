@@ -452,6 +452,16 @@ func TestWriteUploadMetadataFieldFailuresCarryCodedErrors(t *testing.T) {
 			req:      UploadRequest{DocumentTypeID: NewDocumentTypeID(9)},
 			wantCode: "paperless.write_document_type",
 		},
+		{
+			name:     "storage_path",
+			req:      UploadRequest{StoragePathID: NewStoragePathID(4)},
+			wantCode: "paperless.write_storage_path",
+		},
+		{
+			name:     "archive_serial_number",
+			req:      UploadRequest{ArchiveSerialNumber: ptrUint32(12)},
+			wantCode: "paperless.write_archive_serial_number",
+		},
 	}
 
 	for _, testCase := range cases {
