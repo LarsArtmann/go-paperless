@@ -299,35 +299,15 @@ func (s *Server) filterDocuments(r *http.Request) ([]*Document, bool) {
 		query = parsed
 	}
 
-	// archive_serial_number: the server's INT_KWARGS filter family; the
-	// exact lookup the SDK's FindDocumentByArchiveSerialNumber sends. An
-	// unparseable literal is rejected by the route before filtering reaches
-	// here, so garbage simply matches nothing.
-	var asn uint64
-
-	var asnSet bool
-
-	if rawASN != "" {
-		parsed, err := strconv.ParseUint(rawASN, 10, 64)
-		if err != nil {
-			return nil, false
-		}
-
-		asn, asnSet = parsed, true
+	asn, asnSet, ok := parseASNFilter(rawASN)
+	if !ok {
+		return nil, false
 	}
 
 	matching := make([]*Document, 0, len(s.documents))
 
 	for _, doc := range s.documents {
-		if search != "" && !doc.matchesSearch(search) {
-			continue
-		}
-
-		if rawQuery != "" && !query.matches(doc, s.customFieldID) {
-			continue
-		}
-
-		if asnSet && uint64(doc.ArchiveSerialNumber) != asn {
+		if !s.matchesListFilters(doc, search, query, rawQuery != "", asn, asnSet) {
 			continue
 		}
 
@@ -335,6 +315,52 @@ func (s *Server) filterDocuments(r *http.Request) ([]*Document, bool) {
 	}
 
 	return matching, true
+}
+
+// parseASNFilter parses the list endpoint's archive_serial_number query
+// parameter (the server's INT_KWARGS filter family; the exact lookup the
+// SDK's FindDocumentByArchiveSerialNumber sends). set is false when the
+// parameter is absent; ok is false for a non-numeric literal — the route
+// rejects that with 400 before filtering reaches here, so the false return
+// only matches nothing.
+func parseASNFilter(rawASN string) (asn uint64, set, ok bool) {
+	if rawASN == "" {
+		return 0, false, true
+	}
+
+	parsed, err := strconv.ParseUint(rawASN, 10, 64)
+	if err != nil {
+		return 0, false, false
+	}
+
+	return parsed, true, true
+}
+
+// matchesListFilters says whether one document passes every active list
+// filter: the simplified search, the custom-field query (active when
+// hasQuery), and the exact archive-serial-number filter (active when
+// asnSet). The caller must hold s.mu.
+func (s *Server) matchesListFilters(
+	doc *Document,
+	search string,
+	query customFieldQuery,
+	hasQuery bool,
+	asn uint64,
+	asnSet bool,
+) bool {
+	if search != "" && !doc.matchesSearch(search) {
+		return false
+	}
+
+	if hasQuery && !query.matches(doc, s.customFieldID) {
+		return false
+	}
+
+	if asnSet && uint64(doc.ArchiveSerialNumber) != asn {
+		return false
+	}
+
+	return true
 }
 
 // customFieldID resolves a custom field's name to its ID. The caller must
