@@ -282,8 +282,9 @@ func (doc *Document) matchesSearch(query string) bool {
 func (s *Server) filterDocuments(r *http.Request) ([]*Document, bool) {
 	search := r.URL.Query().Get("query")
 	rawQuery := r.URL.Query().Get("custom_field_query")
+	rawASN := r.URL.Query().Get("archive_serial_number")
 
-	if search == "" && rawQuery == "" {
+	if search == "" && rawQuery == "" && rawASN == "" {
 		return s.documents, true
 	}
 
@@ -298,6 +299,25 @@ func (s *Server) filterDocuments(r *http.Request) ([]*Document, bool) {
 		query = parsed
 	}
 
+	// archive_serial_number: the server's INT_KWARGS filter family; the
+	// exact lookup the SDK's FindDocumentByArchiveSerialNumber sends. An
+	// unparseable literal is rejected by the route before filtering
+	// reaches here, so garbage simply matches nothing.
+	var asn uint64
+
+	var asnSet bool
+
+	if rawASN != "" {
+		parsed, err := strconv.ParseUint(rawASN, 10, 64)
+		if err != nil {
+			// The real server 400s a non-numeric ASN filter (invalid literal
+			// for int); the caller answers the same status.
+			return nil, false
+		}
+
+		asn, asnSet = parsed, true
+	}
+
 	matching := make([]*Document, 0, len(s.documents))
 
 	for _, doc := range s.documents {
@@ -306,6 +326,10 @@ func (s *Server) filterDocuments(r *http.Request) ([]*Document, bool) {
 		}
 
 		if rawQuery != "" && !query.matches(doc, s.customFieldID) {
+			continue
+		}
+
+		if asnSet && uint64(doc.ArchiveSerialNumber) != asn {
 			continue
 		}
 
