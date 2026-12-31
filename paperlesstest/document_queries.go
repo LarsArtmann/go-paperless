@@ -323,7 +323,7 @@ func (s *Server) filterDocuments(r *http.Request) ([]*Document, bool) {
 // parameter is absent; ok is false for a non-numeric literal — the route
 // rejects that with 400 before filtering reaches here, so the false return
 // only matches nothing.
-func parseASNFilter(rawASN string) (asn uint64, set, ok bool) {
+func parseASNFilter(rawASN string) (uint64, bool, bool) {
 	if rawASN == "" {
 		return 0, false, true
 	}
