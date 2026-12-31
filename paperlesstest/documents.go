@@ -400,7 +400,12 @@ type documentUpdateWire struct {
 	Correspondent *paperless.CorrespondentID `json:"correspondent"`
 	Tags          []paperless.TagID          `json:"tags"`
 	DocumentType  *paperless.DocumentTypeID  `json:"document_type"`
-	CustomFields  []CustomFieldValue         `json:"custom_fields"`
+	StoragePath   *paperless.StoragePathID   `json:"storage_path"`
+	// ArchiveSerialNumber applies only when the patch carries it; 0 is a
+	// valid ASN (the wire number 0 decodes as a pointer to 0, distinct
+	// from the nil "not sent" state).
+	ArchiveSerialNumber *uint32           `json:"archive_serial_number"`
+	CustomFields        []CustomFieldValue `json:"custom_fields"`
 }
 
 // routeDocumentDetail serves the per-document routes (PATCH/GET/DELETE on
@@ -520,6 +525,14 @@ func (s *Server) handleDocumentPatch(
 
 	if patch.DocumentType != nil {
 		doc.DocumentTypeID = *patch.DocumentType
+	}
+
+	if patch.StoragePath != nil {
+		doc.StoragePathID = *patch.StoragePath
+	}
+
+	if patch.ArchiveSerialNumber != nil {
+		doc.ArchiveSerialNumber = *patch.ArchiveSerialNumber
 	}
 
 	if patch.CustomFields != nil {
