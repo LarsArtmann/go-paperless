@@ -333,7 +333,8 @@ func (c *Client) UpdateDocument(
 	req UpdateDocumentRequest,
 ) error {
 	if req.Title == nil && req.Created == nil && req.CorrespondentID == nil && req.TagIDs == nil &&
-		req.DocumentTypeID == nil && req.CustomFields == nil {
+		req.DocumentTypeID == nil && req.StoragePathID == nil && req.ArchiveSerialNumber == nil &&
+		req.CustomFields == nil {
 		return errorfamily.NewRejection("paperless.empty_update", "no metadata fields to update").
 			WithContext("document_id", strconv.FormatInt(documentID.Get(), 10))
 	}
@@ -395,6 +396,15 @@ type documentUpdatePayload struct {
 	// empty non-nil slice and would make clearing the last custom field
 	// impossible.
 	CustomFields []customFieldValuePayload `json:"custom_fields,omitzero"`
+	// StoragePath follows the FK-clearing contract of correspondent and
+	// document_type: the double pointer + omitzero omits a nil caller
+	// pointer, sends null for a pointer to a zero ID (DRF clears a nullable
+	// FK on null), and sends the ID number otherwise.
+	StoragePath **StoragePathID `json:"storage_path,omitzero"`
+	// ArchiveSerialNumber rides the PATCH only when the caller set it; 0 is
+	// a real value, so omitempty's nil-pointer-only omission is exactly
+	// right (a pointer to 0 serializes as 0).
+	ArchiveSerialNumber *uint32 `json:"archive_serial_number,omitempty"`
 }
 
 // customFieldValuePayload is the wire shape of one document custom-field
@@ -441,6 +451,12 @@ func buildDocumentUpdatePayload(req UpdateDocumentRequest) documentUpdatePayload
 	if req.DocumentTypeID != nil {
 		payload.DocumentType = &req.DocumentTypeID
 	}
+
+	if req.StoragePathID != nil {
+		payload.StoragePath = &req.StoragePathID
+	}
+
+	payload.ArchiveSerialNumber = req.ArchiveSerialNumber
 
 	if req.CustomFields != nil {
 		payload.CustomFields = make([]customFieldValuePayload, 0, len(req.CustomFields))
