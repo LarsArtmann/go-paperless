@@ -313,7 +313,16 @@ type UpdateDocumentRequest struct {
 	CorrespondentID *CorrespondentID
 	TagIDs          []TagID
 	DocumentTypeID  *DocumentTypeID
-	CustomFields    []CustomFieldValue
+	// StoragePathID replaces the storage path when set, following the same
+	// pointer-to-zero FK idiom as CorrespondentID/DocumentTypeID: nil leaves
+	// the path untouched, a pointer to a zero ID clears it (explicit null).
+	StoragePathID *StoragePathID
+	// ArchiveSerialNumber replaces the ASN when set. Nil leaves it
+	// untouched; a pointer to 0 assigns ASN 0 (0 is a valid ASN — the
+	// server bounds ASNs at 0..4294967295). Clearing an ASN to null is not
+	// offered; nothing in the sync/intake flows needs it.
+	ArchiveSerialNumber *uint32
+	CustomFields        []CustomFieldValue
 }
 
 // UpdateDocument PATCHes one document's metadata. Empty requests are
