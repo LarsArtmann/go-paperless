@@ -320,12 +320,12 @@ func (s *Server) filterDocuments(r *http.Request) ([]*Document, bool) {
 // the exact archive-serial-number filter (asnSet when the parameter rode
 // the request).
 type documentListFilter struct {
-	search  string
+	search   string
 	rawQuery string
-	query   customFieldQuery
-	rawASN  string
-	asn     uint64
-	asnSet  bool
+	query    customFieldQuery
+	rawASN   string
+	asn      uint64
+	asnSet   bool
 }
 
 // active reports whether any filter parameter rode the request.
@@ -378,23 +378,6 @@ func parseASNFilter(rawASN string) (uint64, bool, bool) {
 	}
 
 	return parsed, true, true
-}
-
-// matchesListFilters is folded into documentListFilter.matches above.
-func (f documentListFilter) matches2(s *Server, doc *Document) bool {
-	if f.search != "" && !doc.matchesSearch(f.search) {
-		return false
-	}
-
-	if f.rawQuery != "" && !f.query.matches(doc, s.customFieldID) {
-		return false
-	}
-
-	if f.asnSet && uint64(doc.ArchiveSerialNumber) != f.asn {
-		return false
-	}
-
-	return true
 }
 
 // customFieldID resolves a custom field's name to its ID. The caller must
