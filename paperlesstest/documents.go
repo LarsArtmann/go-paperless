@@ -318,6 +318,21 @@ func (s *Server) routeDocuments(w http.ResponseWriter, r *http.Request) bool {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 
+		// The server's filterset 400s a non-numeric archive_serial_number
+		// literal (invalid int) with the field name as the error key — a
+		// different body than the custom_field_query's detail string.
+		if rawASN := r.URL.Query().Get("archive_serial_number"); rawASN != "" {
+			if _, err := strconv.ParseUint(rawASN, 10, 64); err != nil {
+				s.writeJSON(
+					w,
+					http.StatusBadRequest,
+					map[string][]string{"archive_serial_number": {"invalid archive_serial_number"}},
+				)
+
+				return true
+			}
+		}
+
 		matching, ok := s.filterDocuments(r)
 		if !ok {
 			s.writeJSON(
