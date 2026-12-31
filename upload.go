@@ -177,6 +177,14 @@ func writeUploadMetadata(writer *multipart.Writer, req UploadRequest) error {
 		}
 	}
 
+	return writeUploadIntakeFields(writer, req)
+}
+
+// writeUploadIntakeFields adds the intake flow's storage-path and archive
+// serial number form fields, each only when set (the consumption endpoint
+// treats absent as unset). Split out of writeUploadMetadata to keep both
+// functions under the complexity gate.
+func writeUploadIntakeFields(writer *multipart.Writer, req UploadRequest) error {
 	if !req.StoragePathID.IsZero() {
 		if err := writer.WriteField(
 			"storage_path",
