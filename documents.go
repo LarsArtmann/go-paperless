@@ -240,12 +240,13 @@ func documentMetaFromPayload(payload documentMetaPayload) DocumentMeta {
 		Title:         payload.Title,
 		Correspondent: payload.Correspondent,
 		//nolint:branching-flow // RFC3339 wire string parsed at the boundary; branded slots are the v2 typed-API scope
-		Created:        parseDocumentCreated(payload.Created),
-		TagIDs:         payload.Tags,
-		DocumentTypeID: payload.DocumentType,
-		CustomFields:   customFieldsFromPayload(payload.CustomFields),
-		Checksum:       payload.effectiveChecksum(),
-		Content:        payload.Content,
+		Created:             parseDocumentCreated(payload.Created),
+		TagIDs:              payload.Tags,
+		DocumentTypeID:      payload.DocumentType,
+		CustomFields:        customFieldsFromPayload(payload.CustomFields),
+		Checksum:            payload.effectiveChecksum(),
+		Content:             payload.Content,
+		ArchiveSerialNumber: payload.ArchiveSerialNumber,
 	}
 }
 
