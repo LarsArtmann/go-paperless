@@ -146,9 +146,10 @@ type documentMetaPayload struct {
 	// effective_content, "" when the document has none).
 	Content string `json:"content"`
 	// ArchiveSerialNumber is the physical-archive position. The serializer
-	// serves null for a document without one; the jsonv2 `null` option maps
-	// that null to 0 ("no ASN"), exactly like the null correspondent.
-	ArchiveSerialNumber uint32 `json:"archive_serial_number,null"`
+	// serves null for a document without one; the pointer maps that null —
+	// and a legacy response that omits the member — to 0 ("no ASN"),
+	// exactly like the null correspondent.
+	ArchiveSerialNumber *uint32 `json:"archive_serial_number"`
 }
 
 // documentVersionPayload mirrors one entry of Paperless-ngx's document
@@ -235,6 +236,11 @@ func (c *Client) ListDocumentMetas(ctx context.Context) ([]DocumentMeta, error) 
 // DocumentMeta. Shared by ListDocumentMetas and GetDocumentMeta so the
 // list and the single-document read answer the same shape.
 func documentMetaFromPayload(payload documentMetaPayload) DocumentMeta {
+	var archiveSerialNumber uint32
+	if payload.ArchiveSerialNumber != nil {
+		archiveSerialNumber = *payload.ArchiveSerialNumber
+	}
+
 	return DocumentMeta{
 		ID:            payload.ID,
 		Title:         payload.Title,
@@ -246,7 +252,7 @@ func documentMetaFromPayload(payload documentMetaPayload) DocumentMeta {
 		CustomFields:        customFieldsFromPayload(payload.CustomFields),
 		Checksum:            payload.effectiveChecksum(),
 		Content:             payload.Content,
-		ArchiveSerialNumber: payload.ArchiveSerialNumber,
+		ArchiveSerialNumber: archiveSerialNumber,
 	}
 }
 
