@@ -92,6 +92,11 @@ const (
 	// Not paginated: the response is a bare JSON array.
 	pathDocumentNotes = "/api/documents/%d/notes/"
 
+	// pathDocumentNextASN serves the server-computed next archive serial
+	// number (the highest ASN in use plus one, 1 when none is in use) as a
+	// bare JSON number.
+	pathDocumentNextASN = "/api/documents/next_asn/"
+
 	// pathShareLinks lists, creates, and deletes share links. The slug is
 	// server-generated; create sends only document, file_version, and the
 	// optional expiration.
