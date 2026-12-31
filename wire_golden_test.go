@@ -365,6 +365,83 @@ func TestGoldenDocumentMetaReadsDetailPathWithoutQuery(t *testing.T) {
 	}
 }
 
+// TestGoldenStoragePathASNPatchRidesBothMembers pins the intake flow's
+// PATCH shape: a storage path rides as the FK number, the archive serial
+// number rides as its decimal value, and neither drags any other member
+// onto the wire.
+func TestGoldenStoragePathASNPatchRidesBothMembers(t *testing.T) {
+	t.Parallel()
+
+	client, body := goldenBodyServer(t, http.MethodPatch, "/api/documents/42/", `{}`)
+
+	storagePath := NewStoragePathID(5)
+	asn := uint32(7)
+
+	err := client.UpdateDocument(t.Context(), NewDocumentID(42), UpdateDocumentRequest{
+		StoragePathID:       &storagePath,
+		ArchiveSerialNumber: &asn,
+	})
+	if err != nil {
+		t.Fatalf("UpdateDocument: %v", err)
+	}
+
+	const want = goldenStoragePathASNPatchBody
+
+	if got := body(); got != want {
+		t.Fatalf("patch body = %s, want golden %s", got, want)
+	}
+}
+
+// TestGoldenStoragePathClearPatchSendsExplicitNull pins the storage path's
+// FK-clearing contract: a pointer to a ZERO StoragePathID serializes as an
+// explicit null (DRF clears a nullable FK on null), and the unset ASN stays
+// off the wire.
+func TestGoldenStoragePathClearPatchSendsExplicitNull(t *testing.T) {
+	t.Parallel()
+
+	client, body := goldenBodyServer(t, http.MethodPatch, "/api/documents/42/", `{}`)
+
+	zeroStoragePath := NewStoragePathID(0)
+
+	err := client.UpdateDocument(t.Context(), NewDocumentID(42), UpdateDocumentRequest{
+		StoragePathID: &zeroStoragePath,
+	})
+	if err != nil {
+		t.Fatalf("UpdateDocument: %v", err)
+	}
+
+	const want = goldenStoragePathClearPatchBody
+
+	if got := body(); got != want {
+		t.Fatalf("patch body = %s, want golden %s", got, want)
+	}
+}
+
+// TestGoldenASNZeroPatchKeepsZero pins the ASN contract the FKs cannot
+// share: 0 is a REAL archive serial number, so a pointer to 0 serializes as
+// the number 0 (not null, not omitted) — ArchiveSerialNumber is a plain
+// uint32 pointer with no IsZero to consult.
+func TestGoldenASNZeroPatchKeepsZero(t *testing.T) {
+	t.Parallel()
+
+	client, body := goldenBodyServer(t, http.MethodPatch, "/api/documents/42/", `{}`)
+
+	zeroASN := uint32(0)
+
+	err := client.UpdateDocument(t.Context(), NewDocumentID(42), UpdateDocumentRequest{
+		ArchiveSerialNumber: &zeroASN,
+	})
+	if err != nil {
+		t.Fatalf("UpdateDocument: %v", err)
+	}
+
+	const want = goldenASNZeroPatchBody
+
+	if got := body(); got != want {
+		t.Fatalf("patch body = %s, want golden %s", got, want)
+	}
+}
+
 // TestGoldenBodiesAreStableJSON double-checks the goldens themselves:
 // every pinned body must parse as valid JSON (a malformed golden fails
 // here instead of silently pinning garbage), and each body keeps the
@@ -385,6 +462,9 @@ func TestGoldenBodiesAreStableJSON(t *testing.T) {
 		"custom-fields clearing patch":  {goldenCustomFieldsClearingBody, `"custom_fields":[]`},
 		"custom-fields populated patch": {goldenCustomFieldsPopulatedBody, `"field":7`},
 		"custom-fields nil patch":       {goldenCustomFieldsNilPatchBody, `"title":"Renamed"`},
+		"storage-path+ASN patch":        {goldenStoragePathASNPatchBody, `"archive_serial_number":7`},
+		"storage-path clearing patch":   {goldenStoragePathClearPatchBody, `"storage_path":null`},
+		"ASN zero patch":                {goldenASNZeroPatchBody, `"archive_serial_number":0`},
 	} {
 		var decoded any
 
